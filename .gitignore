@@ -1,0 +1,22 @@
+# Node.js (Frontend)
+node_modules/
+dist/
+.env
+
+# Java / Spring Boot (Backend)
+target/
+*.log
+*.class
+*.jar
+*.war
+*.iml
+/.idea
+/.vscode
+
+# OS Files
+.DS_Store
+Thumbs.db
+
+# Misc
+*.tmp
+*.swp
