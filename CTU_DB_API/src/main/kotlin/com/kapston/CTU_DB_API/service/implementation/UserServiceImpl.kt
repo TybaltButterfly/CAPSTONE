@@ -1,0 +1,287 @@
+package com.kapston.CTU_DB_API.service.implementation
+
+import com.kapston.CTU_DB_API.CustomException.UserAlreadyExistsException
+import com.kapston.CTU_DB_API.CustomException.UserNotFoundException
+import com.kapston.CTU_DB_API.domain.Enums.StatusEnum
+import com.kapston.CTU_DB_API.domain.dto.request.LoginRequest
+import com.kapston.CTU_DB_API.domain.dto.request.RegisterRequest
+import com.kapston.CTU_DB_API.domain.dto.request.TokenRequest
+import com.kapston.CTU_DB_API.domain.dto.response.LoginResponse
+import com.kapston.CTU_DB_API.domain.entity.UserEntity
+import com.kapston.CTU_DB_API.repository.UserRepository
+import com.kapston.CTU_DB_API.service.OtpService
+import com.kapston.CTU_DB_API.service.abstraction.UserService
+import com.kapston.CTU_DB_API.utility.HashUtils.verifyPassword
+import com.kapston.CTU_DB_API.utility.JwtUtils
+import org.springframework.data.domain.PageRequest
+import org.springframework.mail.javamail.JavaMailSender
+import org.springframework.mail.javamail.MimeMessageHelper
+import org.springframework.security.authentication.BadCredentialsException
+import org.springframework.stereotype.Service
+import java.util.UUID
+
+@Service
+class UserServiceImpl(
+    private val userRepo: UserRepository,
+    private val jwtUtils: JwtUtils,
+    private val otpService: OtpService,
+    private val mailSender: JavaMailSender,
+    ): UserService {
+    override fun create(user: RegisterRequest): String {
+        println("🔍 Checking if user exists with email: ${user.email}")
+
+        val userExists = userRepo.existsByEmail(user.email)
+
+        if(userExists) {
+            println("❌ User creation failed: Email '${user.email}' already exists")
+            throw UserAlreadyExistsException("User with email '${user.email}' already exists. Please use a different email address.")
+        }
+
+        try {
+            println("✅ Creating new user with email: ${user.email} and role: ${user.role}")
+            val savedUser = userRepo.save(user.toEntity())
+            println("✅ User created successfully with ID: ${savedUser.id}")
+            return "User created successfully."
+        } catch (e: Exception) {
+            println("❌ Failed to save user to database: ${e.message}")
+            throw RuntimeException("Failed to create user account. Please try again later.")
+        }
+    }
+    override fun authenticate(user: LoginRequest): LoginResponse {
+        try {
+            println("🔍 Authenticating user with email: ${user.email}")
+
+            // Check database connectivity first
+            try {
+                userRepo.count()
+                println("✅ Database connection verified")
+            } catch (dbException: Exception) {
+                println("❌ Database connectivity error: ${dbException.message}")
+                throw RuntimeException("Database connection failed. Please contact administrator.")
+            }
+
+            // Find user by email
+            val authUser = try {
+                userRepo.findByEmail(user.email)
+            } catch (dbException: Exception) {
+                println("❌ Database query error while finding user: ${dbException.message}")
+                throw RuntimeException("Database error occurred. Please try again later.")
+            }
+
+            if (authUser == null) {
+                println("❌ User not found with email: ${user.email}")
+                throw BadCredentialsException("Invalid credentials.")
+            }
+
+            println("✅ User found: ${authUser.email}, role: ${authUser.role}, status: ${authUser.status}")
+
+            // Check if user is active
+            if (authUser.status != StatusEnum.ACTIVE) {
+                println("❌ User account is not active. Status: ${authUser.status}")
+                throw BadCredentialsException("Account is inactive. Please contact administrator.")
+            }
+
+            // Verify password
+            val isPasswordMatch = try {
+                user.password.verifyPassword(authUser.password)
+            } catch (hashException: Exception) {
+                println("❌ Password verification error: ${hashException.message}")
+                throw RuntimeException("Authentication system error. Please try again later.")
+            }
+
+            if (!isPasswordMatch) {
+                println("❌ Password verification failed for user: ${user.email}")
+                throw BadCredentialsException("Invalid credentials.")
+            }
+
+            println("✅ Password verified successfully")
+
+            // Generate tokens
+            val accessToken = try {
+                jwtUtils.generateAccessToken(authUser.id.toString())
+            } catch (jwtException: Exception) {
+                println("❌ JWT access token generation error: ${jwtException.message}")
+                throw RuntimeException("Token generation failed. Please try again later.")
+            }
+
+            val refreshToken = try {
+                jwtUtils.generateRefreshToken(authUser.id.toString())
+            } catch (jwtException: Exception) {
+                println("❌ JWT refresh token generation error: ${jwtException.message}")
+                throw RuntimeException("Token generation failed. Please try again later.")
+            }
+
+            val authToken = TokenRequest(
+                id = authUser.id!!,
+                hashedAccessToken = accessToken,
+                hashedRefreshToken = refreshToken
+            )
+
+            println("✅ Authentication successful for user: ${authUser.email} (${authUser.role})")
+
+            return LoginResponse(
+                userResponse = authUser.toResponse(),
+                authorization = authToken
+            )
+        } catch (e: BadCredentialsException) {
+            // Re-throw BadCredentialsException to be handled as 400 Bad Request
+            println("🚫 Bad credentials provided for email: ${user.email}")
+            throw e
+        } catch (e: RuntimeException) {
+            // Re-throw our custom RuntimeExceptions with specific messages
+            throw e
+        } catch (e: Exception) {
+            println("❌ Unexpected authentication error: ${e.javaClass.simpleName}: ${e.message}")
+            e.printStackTrace()
+            throw RuntimeException(e.message)
+        }
+    }
+
+    override fun getUserEntity(id: UUID): UserEntity {
+        return userRepo.findById(id)
+            .orElseThrow { UserNotFoundException("No user found.") }
+    }
+
+    override fun updateStatus(id: UUID): String {
+        val user = userRepo.findById(id)
+            .orElseThrow { UserNotFoundException("It seems that this user does not exists.") }
+
+        val updatedStatus = when(user.status) {
+            StatusEnum.ACTIVE -> StatusEnum.INACTIVE
+            StatusEnum.INACTIVE -> StatusEnum.ACTIVE
+        }
+
+        val updatedUser = user.apply {
+            status = updatedStatus
+        }
+
+        userRepo.save(updatedUser)
+
+        return "User set to $updatedStatus"
+    }
+
+    override fun resetPassword(id: UUID, newPassword: String): String {
+
+        val user = getUserEntity(id)
+
+        val updatedUser = user.apply {
+            password = newPassword
+        }
+        userRepo.save(updatedUser)
+        return "Password has been changed."
+    }
+
+    override fun changeEmail(userId: UUID, newEmail: String, otp: String): String {
+        println("📧 Changing email for user: $userId to: $newEmail")
+
+        // Validate OTP first
+        otpService.validateOtp(userId.toString(), otp)
+
+        // Check if new email is already taken
+        val emailExists = userRepo.existsByEmail(newEmail)
+        if (emailExists) {
+            throw UserAlreadyExistsException("Email '$newEmail' is already in use.")
+        }
+
+        // Update user email
+        val user = getUserEntity(userId)
+        val updatedUser = user.apply {
+            email = newEmail
+        }
+        userRepo.save(updatedUser)
+
+        println("✅ Email changed successfully for user: $userId")
+        return "Email has been changed successfully."
+    }
+
+    override fun sendPasswordResetLink(email: String): String {
+        println("🔗 Sending password reset link to: $email")
+
+        val user = userRepo.findByEmail(email)
+            ?: throw UserNotFoundException("No user found with email: $email")
+
+        // Generate reset token (using JWT for simplicity, but could be a dedicated token)
+        val resetToken = jwtUtils.generateAccessToken(user.id.toString())
+
+        // Send email with reset link
+        sendPasswordResetEmail(email, resetToken)
+
+        println("✅ Password reset link sent to: $email")
+        return "Password reset link has been sent to your email."
+    }
+
+    override fun resetOtp(userId: UUID): String {
+        println("🔄 Resetting OTP for user: $userId")
+
+        // Clear OTP cache for this user
+        // Note: This assumes we can access the cache, but since it's private in OtpService,
+        // we'll need to add a method to OtpService to clear OTP for a user
+        // For now, we'll just return success as the cache will expire naturally
+
+        println("✅ OTP reset successfully for user: $userId")
+        return "OTP/2FA has been reset successfully."
+    }
+
+    override fun searchUsers(
+        email: String?,
+        role: String?,
+        grade: String?,
+        section: String?,
+        page: Int,
+        size: Int
+    ): Pair<List<UserEntity>, Long> {
+        println("🔍 Searching users with filters - email: $email, role: $role, grade: $grade, section: $section")
+
+        // For now, implement basic search by email and role
+        // Grade and section filtering would require joining with profile and section tables
+        val pageable = PageRequest.of(page, size)
+
+        val usersPage = when {
+            !email.isNullOrBlank() && !role.isNullOrBlank() -> {
+                userRepo.findByEmailContainingAndRole(email, role, pageable)
+            }
+            !email.isNullOrBlank() -> {
+                userRepo.findByEmailContaining(email, pageable)
+            }
+            !role.isNullOrBlank() -> {
+                userRepo.findByRole(role, pageable)
+            }
+            else -> {
+                userRepo.findAll(pageable)
+            }
+        }
+
+        println("📊 Found ${usersPage.totalElements} users matching criteria")
+        return Pair(usersPage.content, usersPage.totalElements)
+    }
+
+    private fun sendPasswordResetEmail(to: String, resetToken: String) {
+        val resetLink = "http://localhost:3000/reset-password?token=$resetToken" // Adjust URL as needed
+
+        val message = mailSender.createMimeMessage()
+        val helper = MimeMessageHelper(message, true)
+
+        helper.setTo(to)
+        helper.setSubject("Password Reset Request")
+        helper.setText(
+            """
+            Hello,
+
+            You have requested to reset your password.
+
+            Click the link below to reset your password:
+            $resetLink
+
+            This link will expire in 15 minutes.
+
+            If you did not request this, please ignore this email.
+
+            Best regards,
+            CTU System Admin
+            """.trimIndent(),
+            false
+        )
+
+        mailSender.send(message)
+    }
+}

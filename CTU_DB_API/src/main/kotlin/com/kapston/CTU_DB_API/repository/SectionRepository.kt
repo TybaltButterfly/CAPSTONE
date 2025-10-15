@@ -1,0 +1,89 @@
+package com.kapston.CTU_DB_API.repository
+
+import com.kapston.CTU_DB_API.domain.dto.response.SectionResponse
+import com.kapston.CTU_DB_API.domain.entity.SectionEntity
+import com.kapston.CTU_DB_API.domain.entity.ScheduleEntity
+import com.kapston.CTU_DB_API.domain.entity.ClassEnrollmentEntity
+import org.springframework.data.domain.Page
+import org.springframework.data.domain.Pageable
+import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.jpa.repository.Query
+import org.springframework.data.repository.query.Param
+import java.util.UUID
+
+interface SectionRepository : JpaRepository<SectionEntity, UUID> {
+    fun existsByName(name: String): Boolean
+    fun findByName(name: String): SectionEntity?
+
+    @Query(
+        """
+        SELECT s.id, s.name, s.gradeLevel, p.id, p.firstName, p.lastName, CONCAT(p.firstName, ' ', p.lastName)
+        FROM SectionEntity s
+        JOIN s.adviser p
+        WHERE
+          (:gradeLevel IS NULL OR s.gradeLevel = CAST(:gradeLevel AS string))
+          AND (:name IS NULL OR LOWER(s.name) LIKE LOWER(CONCAT('%', CAST(:name AS string), '%')))
+          AND (
+            :adviserName IS NULL OR
+            LOWER(p.firstName) LIKE LOWER(CONCAT('%', CAST(:adviserName AS string), '%')) OR
+            LOWER(p.middleName) LIKE LOWER(CONCAT('%', CAST(:adviserName AS string), '%')) OR
+            LOWER(p.lastName) LIKE LOWER(CONCAT('%', CAST(:adviserName AS string), '%'))
+          )
+        """
+    )
+    fun search(
+        @Param("gradeLevel") gradeLevel: String?,
+        @Param("name") name: String?,
+        @Param("adviserName") adviserName: String?,
+        pageable: Pageable
+    ): Page<Array<Any>>
+
+    /**
+     * Check if section has dependent records in class_enrollments table
+     */
+    @Query("SELECT COUNT(ce) > 0 FROM ClassEnrollmentEntity ce WHERE ce.section.id = :sectionId")
+    fun hasClassEnrollments(@Param("sectionId") sectionId: UUID): Boolean
+
+    /**
+     * Check if section has dependent records in schedule table
+     */
+    @Query("SELECT COUNT(s) > 0 FROM ScheduleEntity s WHERE s.section.id = :sectionId")
+    fun hasScheduleEntries(@Param("sectionId") sectionId: UUID): Boolean
+
+    /**
+     * Count dependent records in class_enrollments table
+     */
+    @Query("SELECT COUNT(ce) FROM ClassEnrollmentEntity ce WHERE ce.section.id = :sectionId")
+    fun countClassEnrollments(@Param("sectionId") sectionId: UUID): Long
+
+    /**
+     * Count dependent records in schedule table
+     */
+    @Query("SELECT COUNT(s) FROM ScheduleEntity s WHERE s.section.id = :sectionId")
+    fun countScheduleEntries(@Param("sectionId") sectionId: UUID): Long
+
+    /**
+     * Get detailed class enrollment information for a section
+     */
+    @Query("""
+        SELECT ce.id, prof.firstName, prof.lastName, CONCAT(prof.firstName, ' ', prof.lastName) as fullName
+        FROM ClassEnrollmentEntity ce
+        JOIN ce.student u
+        JOIN ProfileEntity prof ON prof.userEntity.id = u.id
+        WHERE ce.section.id = :sectionId
+    """)
+    fun getClassEnrollmentDetails(@Param("sectionId") sectionId: UUID): List<Array<Any>>
+
+    /**
+     * Get detailed schedule information for a section
+     */
+    @Query("""
+        SELECT s.id, sub.name, CONCAT(t.firstName, ' ', t.lastName) as teacherName,
+               s.startTime, s.endTime
+        FROM ScheduleEntity s
+        JOIN s.subject sub
+        JOIN s.teacher t
+        WHERE s.section.id = :sectionId
+    """)
+    fun getScheduleDetails(@Param("sectionId") sectionId: UUID): List<Array<Any>>
+}
