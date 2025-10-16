@@ -16,6 +16,7 @@ interface UserService {
     fun changeEmail(userId: UUID, newEmail: String, otp: String): String
     fun sendPasswordResetLink(email: String): String
     fun resetOtp(userId: UUID): String
+    fun deleteUser(id: UUID): String
     fun searchUsers(
         email: String?,
         role: String?,

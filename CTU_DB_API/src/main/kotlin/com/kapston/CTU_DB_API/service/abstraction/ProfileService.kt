@@ -5,6 +5,7 @@ import com.kapston.CTU_DB_API.domain.dto.response.ProfileResponse
 import com.kapston.CTU_DB_API.domain.entity.ProfileEntity
 import com.kapston.CTU_DB_API.domain.entity.UserEntity
 import org.springframework.data.domain.Page
+import java.util.UUID
 
 interface ProfileService {
     fun saveOrUpdate(profileEntity: ProfileEntity): String
@@ -12,4 +13,5 @@ interface ProfileService {
     fun search(role: Role?, name: String?, page: Int, size: Int): Page<ProfileEntity>
     fun findName(name: String): ProfileEntity?
     fun getAllTeachers(): List<ProfileEntity>
+    fun delete(profileId: UUID): String
 }

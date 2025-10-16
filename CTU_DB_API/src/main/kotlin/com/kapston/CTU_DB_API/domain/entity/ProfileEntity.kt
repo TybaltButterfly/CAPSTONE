@@ -52,9 +52,9 @@ class ProfileEntity(
     @GeneratedValue(strategy = GenerationType.UUID)
     val id: UUID? = null,
 
-    @OneToOne(cascade = [CascadeType.REMOVE])
-    @JoinColumn(name = "user_id")
-    val userEntity: UserEntity = UserEntity(),
+    @OneToOne
+    @JoinColumn(name = "user_id", nullable = true)
+    var userEntity: UserEntity? = null,
 
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
@@ -66,17 +66,5 @@ class ProfileEntity(
 )
 
 {
-    fun toResponse(): ProfileResponse = ProfileResponse(
-        id,
-        firstName,
-        middleName,
-        lastName,
-        gender,
-        birthDate,
-        contactNumber,
-        address,
-        userEntity.toResponse(),
-        createdAt,
-        updatedAt
-    )
+    fun toResponse(): ProfileResponse = ProfileResponse.fromEntity(this)
 }

@@ -1,6 +1,7 @@
 package com.kapston.CTU_DB_API.domain.dto.response
 
 import com.kapston.CTU_DB_API.domain.Enums.Gender
+import com.kapston.CTU_DB_API.domain.entity.ProfileEntity
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.util.UUID
@@ -14,7 +15,25 @@ data class ProfileResponse(
     val birthDate: LocalDate?,
     val contactNumber: String?,
     val address: String?,
-    val userResponse: UserResponse,
+    val user: UserSummary?,
     val createdAt: LocalDateTime?,
     val updatedAt: LocalDateTime?
-)
+) {
+    companion object {
+        fun fromEntity(entity: ProfileEntity): ProfileResponse {
+            return ProfileResponse(
+                id = entity.id,
+                firstName = entity.firstName,
+                middleName = entity.middleName,
+                lastName = entity.lastName,
+                gender = entity.gender,
+                birthDate = entity.birthDate,
+                contactNumber = entity.contactNumber,
+                address = entity.address,
+                user = entity.userEntity?.let { UserSummary.fromEntity(it) },
+                createdAt = entity.createdAt,
+                updatedAt = entity.updatedAt
+            )
+        }
+    }
+}

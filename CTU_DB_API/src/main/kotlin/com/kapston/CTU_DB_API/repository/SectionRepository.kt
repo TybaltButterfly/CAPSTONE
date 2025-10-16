@@ -7,6 +7,7 @@ import com.kapston.CTU_DB_API.domain.entity.ClassEnrollmentEntity
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.Pageable
 import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.query.Param
 import java.util.UUID
@@ -86,4 +87,11 @@ interface SectionRepository : JpaRepository<SectionEntity, UUID> {
         WHERE s.section.id = :sectionId
     """)
     fun getScheduleDetails(@Param("sectionId") sectionId: UUID): List<Array<Any>>
+
+    /**
+     * Set adviser to null for sections where adviser_id matches the given profile ID
+     */
+    @Modifying
+    @Query("UPDATE SectionEntity s SET s.adviser = null WHERE s.adviser.id = :profileId")
+    fun setAdviserToNull(@Param("profileId") profileId: UUID): Int
 }

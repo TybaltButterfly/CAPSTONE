@@ -210,9 +210,9 @@ class SectionServiceImplementation(
         // Ensure adviser entity is properly initialized to avoid Hibernate proxy serialization issues
         val adviserEntity = section.adviser
         // Access properties to trigger lazy loading
-        val adviserId = adviserEntity.id!!
-        val adviserFirstName = adviserEntity.firstName
-        val adviserLastName = adviserEntity.lastName
+        val adviserId = adviserEntity?.id!!
+        val adviserFirstName = adviserEntity?.firstName ?: ""
+        val adviserLastName = adviserEntity?.lastName ?: ""
 
         return SectionDependencyResponse(
             sectionId = section.id!!,
@@ -222,7 +222,7 @@ class SectionServiceImplementation(
                 id = adviserId,
                 firstName = adviserFirstName,
                 lastName = adviserLastName,
-                fullName = "$adviserFirstName $adviserLastName"
+                fullName = "$adviserFirstName $adviserLastName".trim()
             ),
             dependencies = dependencyDetails
         )

@@ -4,6 +4,8 @@ import com.kapston.CTU_DB_API.domain.dto.response.SectionResponse
 import com.kapston.CTU_DB_API.domain.dto.response.AdviserResponse
 import jakarta.persistence.*
 import org.hibernate.annotations.CreationTimestamp
+import org.hibernate.annotations.OnDelete
+import org.hibernate.annotations.OnDeleteAction
 import org.hibernate.annotations.UpdateTimestamp
 import java.time.LocalDateTime
 import java.util.*
@@ -19,8 +21,8 @@ class SectionEntity(
     var gradeLevel: String,
 
     @OneToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "adviser_id", nullable = false, unique = true)
-    var adviser: ProfileEntity,
+    @JoinColumn(name = "adviser_id", nullable = true)
+    var adviser: ProfileEntity?,
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
@@ -40,11 +42,13 @@ class SectionEntity(
         id = id!!,
         name,
         gradeLevel,
-        adviser = AdviserResponse(
-            id = adviser.id!!,
-            firstName = adviser.firstName,
-            lastName = adviser.lastName,
-            fullName = "${adviser.firstName} ${adviser.lastName}"
-        )
+        adviser = adviser?.let {
+            AdviserResponse(
+                id = it.id!!,
+                firstName = it.firstName,
+                lastName = it.lastName,
+                fullName = "${it.firstName} ${it.lastName}"
+            )
+        }
     )
 }

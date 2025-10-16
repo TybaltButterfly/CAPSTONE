@@ -44,19 +44,19 @@ data class ProfileSummary(
     val firstName: String,
     val middleName: String?,
     val lastName: String,
-    val user: UserSummary
+    val user: UserSummary?
 ) {
     companion object {
         fun fromEntity(entity: ProfileEntity): ProfileSummary {
             val entityId = entity.id ?: throw IllegalArgumentException("Profile entity ID cannot be null")
-            val userEntity = entity.userEntity ?: throw IllegalArgumentException("Profile entity userEntity cannot be null")
+            val userEntity = entity.userEntity
 
             return ProfileSummary(
                 id = entityId,
                 firstName = entity.firstName,
                 middleName = entity.middleName,
                 lastName = entity.lastName,
-                user = UserSummary.fromEntity(userEntity)
+                user = userEntity?.let { UserSummary.fromEntity(it) }
             )
         }
     }
@@ -122,7 +122,7 @@ data class SectionSummary(
     val id: UUID,
     val name: String,
     val gradeLevel: String,
-    val adviser: AdviserSummary
+    val adviser: AdviserSummary?
 ) {
     companion object {
         fun fromEntity(entity: SectionEntity): SectionSummary {
@@ -132,7 +132,7 @@ data class SectionSummary(
                 id = entityId,
                 name = entity.name,
                 gradeLevel = entity.gradeLevel,
-                adviser = AdviserSummary.fromEntity(entity.adviser)
+                adviser = entity.adviser?.let { AdviserSummary.fromEntity(it) }
             )
         }
     }

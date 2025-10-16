@@ -10,7 +10,9 @@ import jakarta.validation.Valid
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.CookieValue
+import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestBody
@@ -152,6 +154,66 @@ class UserController(
         val response = userService.resetOtp(userId)
 
         return ResponseEntity.status(HttpStatus.OK).body(response)
+    }
+
+    @DeleteMapping("/{id}")
+    fun deleteUser(
+        @PathVariable id: UUID,
+        @CookieValue("jwt") jwt: String
+    ): ResponseEntity<String> {
+        jwtUtils.validateAccessToken(jwt)
+
+        val result = userService.deleteUser(id)
+        return ResponseEntity.status(HttpStatus.OK).body(result)
+    }
+
+    @GetMapping
+    fun getAllUsers(
+        @CookieValue("jwt") jwt: String,
+        @RequestParam(required = false) email: String?,
+        @RequestParam(required = false) role: String?,
+        @RequestParam(required = false) name: String?,
+        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(defaultValue = "10") size: Int
+    ): ResponseEntity<Map<String, Any>> {
+        jwtUtils.validateAccessToken(jwt)
+
+        val (users, totalElements) = userService.searchUsers(email, role, null, null, page, size)
+
+        val response = mapOf(
+            "content" to users.map { user ->
+                mapOf(
+                    "id" to user.id.toString(),
+                    "email" to user.email,
+                    "role" to user.role.toString(),
+                    "isActive" to (user.status.toString() == "ACTIVE"),
+                    "createdAt" to user.createdAt.toString(),
+                    "updatedAt" to user.updatedAt?.toString(),
+                    "profile" to user.profile?.let { profile ->
+                        mapOf(
+                            "id" to profile.id.toString(),
+                            "firstName" to profile.firstName,
+                            "lastName" to profile.lastName,
+                            "middleName" to profile.middleName,
+                            "gender" to profile.gender.toString(),
+                            "birthDate" to profile.birthDate.toString(),
+                            "contactNumber" to profile.contactNumber,
+                            "address" to profile.address
+                        )
+                    }
+                )
+            },
+            "totalElements" to totalElements,
+            "totalPages" to ((totalElements + size - 1) / size),
+            "size" to size,
+            "number" to page,
+            "first" to (page == 0),
+            "last" to (page >= ((totalElements + size - 1) / size) - 1),
+            "numberOfElements" to users.size,
+            "empty" to users.isEmpty()
+        )
+
+        return ResponseEntity.ok(response)
     }
 
     @GetMapping("/search")

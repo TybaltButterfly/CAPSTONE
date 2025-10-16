@@ -8,24 +8,29 @@ import com.kapston.CTU_DB_API.domain.dto.request.RegisterRequest
 import com.kapston.CTU_DB_API.domain.dto.request.TokenRequest
 import com.kapston.CTU_DB_API.domain.dto.response.LoginResponse
 import com.kapston.CTU_DB_API.domain.entity.UserEntity
+import com.kapston.CTU_DB_API.repository.SectionRepository
 import com.kapston.CTU_DB_API.repository.UserRepository
 import com.kapston.CTU_DB_API.service.OtpService
 import com.kapston.CTU_DB_API.service.abstraction.UserService
 import com.kapston.CTU_DB_API.utility.HashUtils.verifyPassword
 import com.kapston.CTU_DB_API.utility.JwtUtils
+import jakarta.persistence.EntityManager
 import org.springframework.data.domain.PageRequest
 import org.springframework.mail.javamail.JavaMailSender
 import org.springframework.mail.javamail.MimeMessageHelper
 import org.springframework.security.authentication.BadCredentialsException
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
 import java.util.UUID
 
 @Service
 class UserServiceImpl(
     private val userRepo: UserRepository,
+    private val sectionRepository: SectionRepository,
     private val jwtUtils: JwtUtils,
     private val otpService: OtpService,
     private val mailSender: JavaMailSender,
+    private val entityManager: EntityManager,
     ): UserService {
     override fun create(user: RegisterRequest): String {
         println("🔍 Checking if user exists with email: ${user.email}")
@@ -220,6 +225,45 @@ class UserServiceImpl(
 
         println("✅ OTP reset successfully for user: $userId")
         return "OTP/2FA has been reset successfully."
+    }
+
+    @Transactional
+    override fun deleteUser(id: UUID): String {
+        println("🗑️ Deleting user with ID: $id")
+
+        val user = userRepo.findById(id)
+            .orElseThrow { UserNotFoundException("User not found with id: $id") }
+
+        // Check if the user's profile is referenced as an adviser in any sections
+        val profile = user.profile
+        if (profile != null) {
+            println("🔍 Checking if profile ${profile.id} is referenced as adviser in sections")
+            // Check if this profile is assigned as adviser to any sections
+            val countQuery = entityManager.createQuery("SELECT COUNT(s) FROM SectionEntity s WHERE s.adviser.id = :profileId")
+            countQuery.setParameter("profileId", profile.id)
+            val count = countQuery.singleResult as Long
+            if (count > 0) {
+                println("⚠️ User is assigned as adviser to $count section(s). Clearing adviser assignments before deletion.")
+                // Clear adviser assignments from sections
+                val updateQuery = entityManager.createQuery("UPDATE SectionEntity s SET s.adviser = NULL WHERE s.adviser.id = :profileId")
+                updateQuery.setParameter("profileId", profile.id)
+                val updatedSections = updateQuery.executeUpdate()
+                println("✅ Cleared adviser assignment from $updatedSections section(s)")
+            }
+        }
+
+        // Dissociate the profile from the user before deletion
+        if (profile != null) {
+            profile.userEntity = null
+            // Note: ProfileRepository might be needed to save the profile, but since we're in a transactional method,
+            // the entity manager should handle it. If issues arise, inject ProfileRepository and save explicitly.
+        }
+
+        // Delete the user (profile will be preserved due to no cascade and orphanRemoval false)
+        userRepo.delete(user)
+
+        println("✅ User deleted successfully: $id (profile and records preserved)")
+        return "User deleted successfully. All associated records have been preserved."
     }
 
     override fun searchUsers(

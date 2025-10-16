@@ -6,5 +6,5 @@ data class SectionResponse(
     val id: UUID,
     val name: String,
     val gradeLevel: String,
-    val adviser: AdviserResponse,
+    val adviser: AdviserResponse?,
 )

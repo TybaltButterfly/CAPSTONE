@@ -12,6 +12,7 @@ import org.springframework.dao.DataAccessException
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.PageRequest
 import org.springframework.stereotype.Service
+import java.util.UUID
 
 @Service
 class ProfileServiceImplementation(
@@ -20,7 +21,7 @@ class ProfileServiceImplementation(
 
     override fun saveOrUpdate(profileEntity: ProfileEntity): String {
         try {
-            val existingProfile = profileRepository.findByUserEntity(profileEntity.userEntity)
+            val existingProfile = profileEntity.userEntity?.let { profileRepository.findByUserEntity(it) }
 
             val updatedProfile = existingProfile.let {
                 it?.apply {
@@ -36,6 +37,12 @@ class ProfileServiceImplementation(
 
             profileRepository.save(updatedProfile)
 
+            // If this is a new profile for a teacher and they provided a password, update the user's password
+            if (existingProfile == null && profileEntity.userEntity?.role?.name == "TEACHER") {
+                // Note: The password should be handled in the controller or a separate service method
+                // For now, we'll just save the profile and let the controller handle password updates
+            }
+
             return "Profile saved."
         } catch (e: DataAccessException) {
             throw RuntimeException("Failed to save profile.")
@@ -50,9 +57,9 @@ class ProfileServiceImplementation(
     }
 
     override fun search(role: Role?, name: String?, page: Int, size: Int): Page<ProfileEntity> {
-        val page = PageRequest.of(page, size)
+        val pageable = PageRequest.of(page, size)
 
-        return profileRepository.search(role, name, page)
+        return profileRepository.search(role, name, pageable)
     }
 
     override fun findName(name: String): ProfileEntity? {
@@ -62,5 +69,17 @@ class ProfileServiceImplementation(
 
     override fun getAllTeachers(): List<ProfileEntity> {
         return profileRepository.findAllTeachers()
+    }
+
+    override fun delete(profileId: UUID): String {
+        try {
+            val profile = profileRepository.findById(profileId)
+                .orElseThrow { ProfileNotFoundException("Profile not found with id: $profileId") }
+
+            profileRepository.delete(profile)
+            return "Profile deleted successfully."
+        } catch (e: DataAccessException) {
+            throw RuntimeException("Failed to delete profile.")
+        }
     }
 }

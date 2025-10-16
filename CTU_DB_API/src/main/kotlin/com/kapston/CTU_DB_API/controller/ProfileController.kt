@@ -7,13 +7,16 @@ import com.kapston.CTU_DB_API.domain.entity.ProfileEntity
 import com.kapston.CTU_DB_API.service.abstraction.ProfileService
 import com.kapston.CTU_DB_API.service.abstraction.UserService
 import com.kapston.CTU_DB_API.service.implementation.AuthenticationServiceImplementation
+import com.kapston.CTU_DB_API.utility.HashUtils.hashPassword
 import com.kapston.CTU_DB_API.utility.JwtUtils
 import jakarta.validation.Valid
 import org.springframework.data.domain.Page
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.CookieValue
+import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestBody
@@ -55,7 +58,15 @@ class ProfileController(
         val userId = UUID.fromString(stringId)
 
         val user = userService.getUserEntity(userId)
-        val profileResponse = profileService.saveOrUpdate(profileRequest.toEntity(user))
+        val profileEntity = profileRequest.toEntity(user)
+
+        // If this is a teacher creating their profile and they provided a password, update the user's password
+        if (user.role.name == "TEACHER" && !profileRequest.password.isNullOrBlank()) {
+            val hashedPassword = profileRequest.password.hashPassword()
+            userService.resetPassword(userId, hashedPassword)
+        }
+
+        val profileResponse = profileService.saveOrUpdate(profileEntity)
 
         return ResponseEntity.status(HttpStatus.CREATED).body(profileResponse)
     }
@@ -76,6 +87,16 @@ class ProfileController(
         return ResponseEntity.status(HttpStatus.CREATED).body(profileResponse)
     }
 
+    @DeleteMapping("/{id}")
+    fun delete(
+        @PathVariable id: UUID,
+        @CookieValue("jwt") jwt: String
+    ): ResponseEntity<String> {
+        authenticationServiceImplementation.validateAccessToken(jwt)
+
+        val result = profileService.delete(id)
+        return ResponseEntity.status(HttpStatus.OK).body(result)
+    }
 
     @GetMapping
     fun searchProfiles(

@@ -13,6 +13,7 @@ data class ProfileRequest(
     val birthDate: LocalDate? = null,
     val contactNumber: String? = null,
     val address: String? = null,
+    val password: String? = null, // For teachers to set their password during profile creation
 )
 
 {

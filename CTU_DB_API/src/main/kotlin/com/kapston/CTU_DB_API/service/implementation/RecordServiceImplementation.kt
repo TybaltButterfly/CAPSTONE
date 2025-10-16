@@ -25,14 +25,17 @@ class RecordServiceImplementation(
     private val profileRepository: ProfileRepository
 ) : RecordService {
 
+    @Transactional(readOnly = true)
     override fun getPendingPackages(): List<QuarterPackageResponse> {
         return recordRepository.findPendingPackages().map { it.toResponse() }
     }
 
+    @Transactional(readOnly = true)
     override fun getPublishedPackages(): List<QuarterPackageResponse> {
         return recordRepository.findPublishedPackages().map { it.toResponse() }
     }
 
+    @Transactional(readOnly = true)
     override fun getPackageDetails(sectionId: UUID, quarter: String): QuarterPackageResponse? {
         return recordRepository.findBySectionAndQuarter(sectionId, quarter)?.toResponse()
     }
@@ -118,6 +121,7 @@ class RecordServiceImplementation(
         return savedPackage.toResponse()
     }
 
+    @Transactional(readOnly = true)
     override fun getPackageApprovals(packageId: UUID): List<RecordApprovalResponse> {
         return recordApprovalRepository.findByPackageId(packageId).map { it.toResponse() }
     }

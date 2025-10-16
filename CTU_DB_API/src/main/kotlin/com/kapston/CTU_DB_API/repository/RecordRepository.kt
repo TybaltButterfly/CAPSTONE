@@ -11,10 +11,10 @@ import java.util.*
 @Repository
 interface RecordRepository : JpaRepository<QuarterPackageEntity, UUID> {
 
-    @Query("SELECT p FROM QuarterPackageEntity p WHERE p.status = 'PENDING' ORDER BY p.submittedAt DESC")
+    @Query("SELECT p FROM QuarterPackageEntity p LEFT JOIN FETCH p.section LEFT JOIN FETCH p.adviser WHERE p.status = 'PENDING' ORDER BY p.submittedAt DESC")
     fun findPendingPackages(): List<QuarterPackageEntity>
 
-    @Query("SELECT p FROM QuarterPackageEntity p WHERE p.status = 'PUBLISHED' ORDER BY p.submittedAt DESC")
+    @Query("SELECT p FROM QuarterPackageEntity p LEFT JOIN FETCH p.section LEFT JOIN FETCH p.adviser WHERE p.status = 'PUBLISHED' ORDER BY p.submittedAt DESC")
     fun findPublishedPackages(): List<QuarterPackageEntity>
 
     @Query("SELECT p FROM QuarterPackageEntity p WHERE p.section.id = :sectionId AND p.quarter = :quarter")

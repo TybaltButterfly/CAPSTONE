@@ -31,6 +31,9 @@ class UserEntity(
     @Column(name = "status", nullable = false)
     var status: StatusEnum = StatusEnum.ACTIVE,
 
+    @OneToOne(mappedBy = "userEntity", cascade = [], orphanRemoval = false)
+    var profile: ProfileEntity? = null,
+
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     val id: UUID? = null,
@@ -45,10 +48,5 @@ class UserEntity(
 )
 
 {
-    fun toResponse(): UserResponse = UserResponse(
-        email = email,
-        membershipCode = membershipCode!!,
-        role = role,
-        id = id!!
-    )
+    fun toResponse(): UserResponse = UserResponse.fromEntity(this)
 }
