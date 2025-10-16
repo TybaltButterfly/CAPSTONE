@@ -137,10 +137,27 @@ class UsersService {
         queryParams.toString() ? `?${queryParams.toString()}` : ""
       }`;
 
+      console.log("📡 Making GET request to:", url);
+      console.log("📡 Query params:", Object.fromEntries(queryParams));
+
       const response = await apiClient.get<SystemUsersResponse>(url);
+
+      console.log("📊 System users API response:", response);
+      console.log("📊 System users response data:", response.data);
+      console.log(
+        "📊 Number of users in response:",
+        response.data.content?.length || 0
+      );
+
       return response.data;
     } catch (error) {
+      console.error("❌ getAllSystemUsers failed:", error);
       if (error instanceof ApiError) {
+        console.error("❌ API Error details:", {
+          status: error.status,
+          message: error.message,
+          details: error.details,
+        });
         throw new Error(this.getErrorMessage(error));
       }
       throw new Error("Failed to get system users");
@@ -151,6 +168,10 @@ class UsersService {
    * Get user by ID
    */
   async getUserById(id: string): Promise<Profile> {
+    if (!this.isValidUUID(id)) {
+      throw new Error("Invalid user ID format. Expected a valid UUID.");
+    }
+
     try {
       const response = await apiClient.get<Profile>(`/api/profiles/${id}`);
       return response.data;
@@ -177,6 +198,10 @@ class UsersService {
       address: string;
     }
   ): Promise<{ message: string; updatedUser?: Profile }> {
+    if (!this.isValidUUID(id)) {
+      throw new Error("Invalid user ID format. Expected a valid UUID.");
+    }
+
     try {
       console.log("📝 Updating user with ID:", id);
       console.log("📝 Making PUT request to: /api/users");
@@ -211,9 +236,13 @@ class UsersService {
    * Delete user
    */
   async deleteUser(id: string): Promise<string> {
+    if (!this.isValidUUID(id)) {
+      throw new Error("Invalid user ID format. Expected a valid UUID.");
+    }
+
     try {
       const response = await apiClient.delete<ApiSuccessResponse>(
-        `/api/profiles/${id}`
+        `/api/users/${id}`
       );
       return response.data.message;
     } catch (error) {
@@ -229,6 +258,10 @@ class UsersService {
    * Backend expects PUT /api/users?id=UUID with no body per README
    */
   async updateUserStatus(id: string): Promise<string> {
+    if (!this.isValidUUID(id)) {
+      throw new Error("Invalid user ID format. Expected a valid UUID.");
+    }
+
     try {
       const response = await apiClient.put<ApiSuccessResponse>(
         `/api/users?id=${encodeURIComponent(id)}`,
@@ -247,6 +280,10 @@ class UsersService {
    * Toggle user status (activate/deactivate)
    */
   async toggleUserStatus(id: string): Promise<string> {
+    if (!this.isValidUUID(id)) {
+      throw new Error("Invalid user ID format. Expected a valid UUID.");
+    }
+
     try {
       return await this.updateUserStatus(id);
     } catch (error) {
@@ -403,6 +440,14 @@ class UsersService {
       }
       throw new Error("Failed to search users");
     }
+  }
+
+  /**
+   * Validate UUID format
+   */
+  private isValidUUID(uuid: string): boolean {
+    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+    return uuidRegex.test(uuid);
   }
 
   /**

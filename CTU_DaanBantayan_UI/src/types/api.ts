@@ -82,7 +82,7 @@ export interface Profile extends BaseEntity {
   birthDate: string; // YYYY-MM-DD format
   contactNumber: string;
   address: string;
-  user: {
+  user?: {
     id: string;
     email: string;
     role: string;
@@ -107,6 +107,8 @@ export interface CreateProfileRequest {
   birthDate: string; // YYYY-MM-DD format
   contactNumber: string;
   address: string;
+  password?: string; // Optional password field for teachers during profile creation
+  confirmPassword?: string; // Optional confirm password field for teachers
 }
 
 export interface UpdateProfileRequest extends CreateProfileRequest {
@@ -141,7 +143,7 @@ export interface ProfileSummary {
   firstName: string;
   middleName?: string;
   lastName: string;
-  user: UserSummary;
+  user?: UserSummary;
 }
 
 export interface SubjectSummary {
@@ -186,6 +188,7 @@ export interface CreateScheduleByIdRequest {
   teacherId: string;
   subjectId: string;
   sectionId: string;
+  days: string;
   startTime: string; // ISO 8601 format
   endTime: string; // ISO 8601 format
 }
@@ -194,6 +197,7 @@ export interface UpdateScheduleByIdRequest {
   teacherId: string;
   subjectId: string;
   sectionId: string;
+  days: string;
   startTime: string; // ISO 8601 format
   endTime: string; // ISO 8601 format
 }

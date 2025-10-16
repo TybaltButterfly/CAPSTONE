@@ -49,6 +49,7 @@ export default function ProfileCompletionModal({
     address: "",
     birthDate: "",
     gender: Gender.MALE,
+    ...(user?.role === "TEACHER" && { password: "", confirmPassword: "" }),
   });
   const [addressComponents, setAddressComponents] = useState({
     barangay: "",
@@ -236,6 +237,23 @@ export default function ProfileCompletionModal({
     // Ensure concatenated address is valid
     if (!formData.address.trim()) {
       errors.address = "Complete address is required";
+    }
+
+    // Password validation for teachers
+    if (user?.role === "TEACHER") {
+      if (!formData.password?.trim()) {
+        errors.password = "Password is required";
+      } else if (formData.password.length < 8) {
+        errors.password = "Password must be at least 8 characters";
+      } else if (!/(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/.test(formData.password)) {
+        errors.password = "Password must contain at least one uppercase letter, one lowercase letter, and one number";
+      }
+
+      if (!formData.confirmPassword?.trim()) {
+        errors.confirmPassword = "Please confirm your password";
+      } else if (formData.password !== formData.confirmPassword) {
+        errors.confirmPassword = "Passwords do not match";
+      }
     }
 
     setValidationErrors(errors);
@@ -604,6 +622,68 @@ export default function ProfileCompletionModal({
                     </Select>
                   </div>
                 </div>
+
+                {/* Password fields for teachers only */}
+                {user?.role === "TEACHER" && (
+                  <div className="space-y-4">
+                    <div className="border-t pt-4">
+                      <Label className="text-base font-medium text-blue-700">
+                        Set Your Password
+                      </Label>
+                      <p className="text-sm text-muted-foreground mb-3">
+                        As a teacher, you need to set your own password for security.
+                      </p>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+                        <div className="space-y-2">
+                          <Label htmlFor="password">Password *</Label>
+                          <Input
+                            id="password"
+                            type="password"
+                            value={formData.password || ""}
+                            onChange={(e) =>
+                              handleInputChange("password", e.target.value)
+                            }
+                            placeholder="Enter your password"
+                            required={user?.role === "TEACHER"}
+                            disabled={loading}
+                            className={`text-sm sm:text-base ${
+                              validationErrors.password ? "border-red-500" : ""
+                            }`}
+                          />
+                          {validationErrors.password && (
+                            <p className="text-sm text-red-500">
+                              {validationErrors.password}
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="space-y-2">
+                          <Label htmlFor="confirmPassword">Confirm Password *</Label>
+                          <Input
+                            id="confirmPassword"
+                            type="password"
+                            value={formData.confirmPassword || ""}
+                            onChange={(e) =>
+                              handleInputChange("confirmPassword", e.target.value)
+                            }
+                            placeholder="Confirm your password"
+                            required={user?.role === "TEACHER"}
+                            disabled={loading}
+                            className={`text-sm sm:text-base ${
+                              validationErrors.confirmPassword ? "border-red-500" : ""
+                            }`}
+                          />
+                          {validationErrors.confirmPassword && (
+                            <p className="text-sm text-red-500">
+                              {validationErrors.confirmPassword}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
 
                 <div className="flex flex-col sm:flex-row justify-end space-y-2 sm:space-y-0 sm:space-x-2 pt-4 pb-2">
                   <Button

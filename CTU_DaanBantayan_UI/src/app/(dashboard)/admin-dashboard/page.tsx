@@ -75,7 +75,7 @@ export default function Page() {
           variant="inset"
           onNavigate={handleNavigation}
           activeItem={activeView}
-          isAdmin={true}
+          role="ADMIN"
         />
         <SidebarInset>
           <SiteHeader activeItem={activeView} />

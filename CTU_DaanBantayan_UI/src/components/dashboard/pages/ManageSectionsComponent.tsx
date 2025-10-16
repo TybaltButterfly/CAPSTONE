@@ -11,8 +11,8 @@ import { useEffect, useState } from "react";
 import { sectionsService } from "@/services/sections.service";
 import { profilesService } from "@/services/profiles.service";
 import { TableLoading } from "@/components/utils";
-import { SectionDeleteConfirmation } from "../SectionDeleteConfirmation";
-import { SectionDependencyResponse, AdviserSummary } from "@/types/api";
+import { DeleteConfirmationDialog } from "../DeleteConfirmationDialog";
+import { AdviserSummary } from "@/types/api";
 
 // Adviser object interface for API response
 interface AdviserObject {
@@ -92,7 +92,6 @@ export function ManageSectionsComponent() {
   // Delete confirmation dialog state
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [sectionToDelete, setSectionToDelete] = useState<Section | null>(null);
-  const [sectionDependencies, setSectionDependencies] = useState<SectionDependencyResponse | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
   // Load sections and advisers function - used for initial load and refresh
@@ -109,7 +108,7 @@ export function ManageSectionsComponent() {
       ]);
 
       // Transform API sections to component sections
-      const transformedSections: Section[] = sectionsResponse.map(
+      const transformedSections: Section[] = (sectionsResponse || []).map(
         (apiSection) => {
           console.log("🔍 Processing API section:", apiSection);
           console.log("🔍 Adviser field type:", typeof apiSection.adviser);
@@ -327,46 +326,14 @@ export function ManageSectionsComponent() {
   };
 
   const handleDeleteSection = async (id: number) => {
-    try {
-      setError(null);
-      const section = sections.find((s) => s.id === id);
-      if (!section) return;
+    const section = sections.find((s) => s.id === id);
+    if (!section) return;
 
-      // First, get dependencies to show in confirmation dialog
-      const dependencies = await sectionsService.getSectionDependencies(
-        section.apiId || section.id.toString()
-      );
-
-      setSectionToDelete(section);
-      setSectionDependencies(dependencies);
-      setDeleteDialogOpen(true);
-    } catch (error) {
-      console.error("Failed to get section dependencies:", error);
-      let errorMessage = "Failed to get section dependencies";
-
-      if (error instanceof Error) {
-        // Handle network connectivity errors
-        if (error.message.includes('fetch') || error.message.includes('network') || error.message.includes('connection')) {
-          errorMessage = "Network error: Please check your internet connection and try again.";
-        } else if (error.message.includes('timeout')) {
-          errorMessage = "Request timed out: The server is taking too long to respond. Please try again.";
-        } else if (error.message.includes('404')) {
-          errorMessage = "Section not found: The item may have already been deleted.";
-        } else if (error.message.includes('500')) {
-          errorMessage = "Server error: Please try again later or contact your administrator.";
-        } else if (error.message.includes('401') || error.message.includes('403')) {
-          errorMessage = "Authentication error: Please refresh the page and log in again.";
-        } else {
-          // Use the specific error message from the API
-          errorMessage = error.message;
-        }
-      }
-
-      setError(errorMessage);
-    }
+    setSectionToDelete(section);
+    setDeleteDialogOpen(true);
   };
 
-  const handleConfirmDelete = async (forceDelete: boolean) => {
+  const handleConfirmDelete = async () => {
     if (!sectionToDelete) return;
 
     try {
@@ -375,14 +342,13 @@ export function ManageSectionsComponent() {
 
       await sectionsService.deleteSection(
         sectionToDelete.apiId || sectionToDelete.id.toString(),
-        forceDelete
+        false // Simple delete without force
       );
       console.log("Section deleted:", sectionToDelete.id);
 
       // Close dialog and refresh the sections list
       setDeleteDialogOpen(false);
       setSectionToDelete(null);
-      setSectionDependencies(null);
       await loadSections();
     } catch (error) {
       console.error("Failed to delete section:", error);
@@ -407,6 +373,9 @@ export function ManageSectionsComponent() {
       }
 
       setError(errorMessage);
+      // Close dialog on error to prevent it from staying open
+      setDeleteDialogOpen(false);
+      setSectionToDelete(null);
     } finally {
       setIsDeleting(false);
     }
@@ -415,7 +384,6 @@ export function ManageSectionsComponent() {
   const handleCancelDelete = () => {
     setDeleteDialogOpen(false);
     setSectionToDelete(null);
-    setSectionDependencies(null);
   };
 
   const handleViewClassList = (section: BaseItem) => {
@@ -507,13 +475,14 @@ export function ManageSectionsComponent() {
         onViewClassList={handleViewClassList}
       />
 
-      <SectionDeleteConfirmation
+      <DeleteConfirmationDialog
         isOpen={deleteDialogOpen}
         onClose={handleCancelDelete}
         onConfirm={handleConfirmDelete}
-        sectionName={sectionToDelete?.sectionName || ""}
-        dependencies={sectionDependencies}
+        title="Delete Section"
+        description={`Are you sure you want to delete "${sectionToDelete?.sectionName}"? This action cannot be undone.`}
         isLoading={isDeleting}
+        error={error}
       />
     </>
   );

@@ -11,6 +11,7 @@ import {
   IconSettings,
   IconUsers,
   IconChalkboard,
+  IconBriefcase,
 } from "@tabler/icons-react";
 
 import {
@@ -43,11 +44,13 @@ interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
   onNavigate?: (item: NavigationItem) => void;
   activeItem?: NavigationItem;
   isAdmin?: boolean;
+  role?: string;
 }
 export function AppSidebar({
   onNavigate,
   activeItem,
   isAdmin,
+  role,
   ...props
 }: AppSidebarProps) {
   const { setOpenMobile } = useSidebar();
@@ -81,103 +84,162 @@ export function AppSidebar({
           </SidebarMenu>
         </SidebarHeader>
         <SidebarContent>
-          {/* Management Section */}
-          <SidebarGroup>
-            <SidebarGroupLabel>Management</SidebarGroupLabel>
-            <SidebarMenu>
-              {isAdmin && (
-                <SidebarMenuItem>
-                  <SidebarMenuButton
-                    onClick={() => handleNavigation("manage-users-reusable")}
-                    className={
-                      activeItem === "manage-users-reusable"
-                        ? "bg-sidebar-accent text-sidebar-accent-foreground"
-                        : "cursor-pointer"
-                    }>
-                    <IconUsers />
-                    <span>Manage Users</span>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              )}
-              <SidebarMenuItem>
-                <SidebarMenuButton
-                  onClick={() => handleNavigation("manage-sections")}
-                  className={
-                    activeItem === "manage-sections"
-                      ? "bg-sidebar-accent text-sidebar-accent-foreground"
-                      : "cursor-pointer"
-                  }>
-                  <IconListDetails />
-                  <span>Manage Sections</span>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-              <SidebarMenuItem>
-                <SidebarMenuButton
-                  onClick={() => handleNavigation("manage-subjects")}
-                  className={
-                    activeItem === "manage-subjects"
-                      ? "bg-sidebar-accent text-sidebar-accent-foreground"
-                      : "cursor-pointer"
-                  }>
-                  <IconFileDescription />
-                  <span>Manage Subjects</span>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-              <SidebarMenuItem>
-                <SidebarMenuButton
-                  onClick={() => handleNavigation("manage-class-list")}
-                  className={
-                    activeItem === "manage-class-list"
-                      ? "bg-sidebar-accent text-sidebar-accent-foreground"
-                      : "cursor-pointer"
-                  }>
-                  <IconChalkboard />
-                  <span>Manage Class List</span>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            </SidebarMenu>
-          </SidebarGroup>
+          {role !== "TEACHER" && (
+            <>
+              {/* Management Section */}
+              <SidebarGroup>
+                <SidebarGroupLabel>Management</SidebarGroupLabel>
+                <SidebarMenu>
+                  {role === "ADMIN" && (
+                    <SidebarMenuItem>
+                      <SidebarMenuButton
+                        onClick={() => handleNavigation("manage-users-reusable")}
+                        className={
+                          activeItem === "manage-users-reusable"
+                            ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                            : "cursor-pointer"
+                        }>
+                        <IconUsers />
+                        <span>Manage Users</span>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  )}
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      onClick={() => handleNavigation("manage-sections")}
+                      className={
+                        activeItem === "manage-sections"
+                          ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                          : "cursor-pointer"
+                      }>
+                      <IconListDetails />
+                      <span>Manage Sections</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      onClick={() => handleNavigation("manage-subjects")}
+                      className={
+                        activeItem === "manage-subjects"
+                          ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                          : "cursor-pointer"
+                      }>
+                      <IconFileDescription />
+                      <span>Manage Subjects</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      onClick={() => handleNavigation("manage-class-list")}
+                      className={
+                        activeItem === "manage-class-list"
+                          ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                          : "cursor-pointer"
+                      }>
+                      <IconChalkboard />
+                      <span>Manage Class List</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                </SidebarMenu>
+              </SidebarGroup>
+            </>
+          )}
 
           {/* Academic Monitoring Section */}
           <SidebarGroup>
             <SidebarGroupLabel>Academic Monitoring</SidebarGroupLabel>
             <SidebarMenu>
-              <SidebarMenuItem>
-                <SidebarMenuButton
-                  onClick={() => handleNavigation("teacher-loads")}
-                  className={
-                    activeItem === "teacher-loads"
-                      ? "bg-sidebar-accent text-sidebar-accent-foreground"
-                      : "cursor-pointer"
-                  }>
-                  <IconChartBar />
-                  <span>Teacher Loads</span>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-              <SidebarMenuItem>
-                <SidebarMenuButton
-                  onClick={() => handleNavigation("monitor-records")}
-                  className={
-                    activeItem === "monitor-records"
-                      ? "bg-sidebar-accent text-sidebar-accent-foreground"
-                      : "cursor-pointer"
-                  }>
-                  <IconChartBar />
-                  <span>Monitor Records</span>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-              {/* <SidebarMenuItem>
-                <SidebarMenuButton
-                  onClick={() => handleNavigation("attendance-overview")}
-                  className={
-                    activeItem === "attendance-overview"
-                      ? "bg-sidebar-accent text-sidebar-accent-foreground"
-                      : "cursor-pointer"
-                  }>
-                  <IconCalendar />
-                  <span>Attendance Overview (SKIP)</span>
-                </SidebarMenuButton>
-              </SidebarMenuItem> */}
+              {role === "TEACHER" ? (
+                <>
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      onClick={() => handleNavigation("select-class-subject")}
+                      className={
+                        activeItem === "select-class-subject"
+                          ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                          : "cursor-pointer"
+                      }>
+                      <IconBriefcase />
+                      <span>Select Class/Subject from Timetable</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      onClick={() => handleNavigation("encode-records")}
+                      className={
+                        activeItem === "encode-records"
+                          ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                          : "cursor-pointer"
+                      }>
+                      <IconChartBar />
+                      <span>Encode Records</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      onClick={() => handleNavigation("save-options")}
+                      className={
+                        activeItem === "save-options"
+                          ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                          : "cursor-pointer"
+                      }>
+                      <IconSettings />
+                      <span>Save Options</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      onClick={() => handleNavigation("status")}
+                      className={
+                        activeItem === "status"
+                          ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                          : "cursor-pointer"
+                      }>
+                      <IconReport />
+                      <span>Status</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                </>
+              ) : (
+                <>
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      onClick={() => handleNavigation("teacher-loads")}
+                      className={
+                        activeItem === "teacher-loads"
+                          ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                          : "cursor-pointer"
+                      }>
+                      <IconBriefcase />
+                      <span>Teacher Loads</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      onClick={() => handleNavigation("monitor-records")}
+                      className={
+                        activeItem === "monitor-records"
+                          ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                          : "cursor-pointer"
+                      }>
+                      <IconChartBar />
+                      <span>Monitor Records</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                  {/* <SidebarMenuItem>
+                    <SidebarMenuButton
+                      onClick={() => handleNavigation("attendance-overview")}
+                      className={
+                        activeItem === "attendance-overview"
+                          ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                          : "cursor-pointer"
+                      }>
+                      <IconCalendar />
+                      <span>Attendance Overview (SKIP)</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem> */}
+                </>
+              )}
             </SidebarMenu>
           </SidebarGroup>
 

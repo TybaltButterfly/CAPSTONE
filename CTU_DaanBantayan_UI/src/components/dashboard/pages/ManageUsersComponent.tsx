@@ -9,22 +9,16 @@ import {
   BaseItem,
 } from "../DataManagementTable";
 import { usersService } from "@/services/users.service";
-import { Profile } from "@/types/api";
+import { sectionsService } from "@/services/sections.service";
+import { enrollmentService } from "@/services/enrollment.service";
+import { Profile, Section } from "@/types/api";
 import { Role } from "@/types/auth";
 import { Gender } from "@/types/api";
 import { TableLoading } from "@/components/utils";
 import { profilesService } from "@/services/profiles.service";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { DeleteConfirmationDialog } from "../DeleteConfirmationDialog";
+import { AdviserDeleteConfirmationDialog } from "../AdviserDeleteConfirmationDialog";
+import { useAuth } from "@/contexts/auth.context";
 
 // Action types for user management
 type UserAction = 'changeEmail' | 'resetPassword' | 'resetOtp' | 'search';
@@ -63,6 +57,24 @@ const userFormFields: FormField[] = [
     type: "select",
     required: true,
     options: roles,
+  },
+  {
+    key: "gradeLevel",
+    label: "Grade Level",
+    type: "select",
+    required: true,
+    options: ["7", "8", "9", "10", "11", "12"],
+    dependsOn: "role",
+    dependsOnValue: "STUDENT",
+  },
+  {
+    key: "section",
+    label: "Section",
+    type: "select",
+    required: true,
+    options: [], // Will be populated dynamically
+    dependsOn: "role",
+    dependsOnValue: "STUDENT",
   },
 ];
 
@@ -103,16 +115,38 @@ const getUserBadgeColor = (key: string, value: unknown) => {
 };
 
 export function ManageUsersComponent() {
+  const { authState } = useAuth();
   const [users, setUsers] = useState<User[]>([]);
+  const [sections, setSections] = useState<Section[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
   const [currentAction, setCurrentAction] = useState<UserAction | null>(null);
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [adviserDeleteDialogOpen, setAdviserDeleteDialogOpen] = useState(false);
+  const [userToDelete, setUserToDelete] = useState<User | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
 
-  // Load users on component mount
+
+
+  // Load users and sections on component mount
   useEffect(() => {
     loadUsers();
+    loadSections();
   }, []);
+
+  const loadSections = async () => {
+    try {
+      console.log("🔄 Loading sections for student enrollment...");
+      const sectionsData = await sectionsService.getAllSections();
+      setSections(sectionsData);
+      console.log("✅ Sections loaded:", sectionsData.length);
+    } catch (err) {
+      console.error("❌ Failed to load sections:", err);
+      // Don't set error state for sections loading failure as it's not critical
+    }
+  };
 
   // Listen for profile updates and auto-refresh users list
   useEffect(() => {
@@ -144,12 +178,12 @@ export function ManageUsersComponent() {
       }
       setError(null);
 
-      console.log("🔄 Loading users from /api/profiles...");
+      console.log("🔄 Loading users from /api/users...");
 
-      // Use the profiles endpoint directly since that's what the backend provides
-      const response = await usersService.getAllUsers({ size: 100 });
+      // Use the users endpoint which returns system users with profile data
+      const response = await usersService.getAllSystemUsers({ size: 100 });
       console.log(
-        "📊 Raw API Response from /api/profiles:",
+        "📊 Raw API Response from /api/users:",
         JSON.stringify(response, null, 2)
       );
 
@@ -159,23 +193,21 @@ export function ManageUsersComponent() {
         throw new Error("Invalid response structure from API");
       }
 
-      console.log("📊 Number of profiles found:", response.content.length);
+      console.log("📊 Number of users found:", response.content.length);
 
-      // Transform profiles to UI format - handling the new backend structure
+      // Transform system users to UI format - users with nested profile data
       const transformedUsers: User[] = response.content.map(
-        (profile: Profile, index: number) => {
-          // Backend uses 'userEntity' instead of 'user'
-          const userEntity = profile.userEntity || profile.user; // Fallback to 'user' for compatibility
-          const hasCompleteProfile = profile.firstName && profile.lastName;
+        (user: any, index: number) => {
+          const hasCompleteProfile = user.profile?.firstName && user.profile?.lastName;
           const displayName = hasCompleteProfile
-            ? `${profile.firstName} ${profile.lastName}`
-            : userEntity?.email || "No Name";
+            ? `${user.profile?.firstName} ${user.profile?.lastName}`
+            : user.email || "No Name";
 
-          console.log(`📊 Processing profile:`, {
-            profileId: profile.id,
-            userId: userEntity?.id,
-            userEmail: userEntity?.email,
-            userRole: userEntity?.role,
+          console.log(`📊 Processing user:`, {
+            userId: user.id,
+            userEmail: user.email,
+            userRole: user.role,
+            profileId: user.profile?.id,
             hasCompleteProfile: hasCompleteProfile,
             displayName: displayName,
             assignedTableId: index + 1,
@@ -183,12 +215,12 @@ export function ManageUsersComponent() {
 
           return {
             id: index + 1, // Use sequential IDs starting from 1
-            uuid: userEntity?.id || profile.id, // Use userEntity.id (user UUID) for API calls
-            profileId: profile.id, // Keep profile ID for reference
+            uuid: user.id, // User UUID for API calls
+            profileId: user.profile?.id, // Keep profile ID for reference
             name: displayName,
-            email: userEntity?.email || "",
-            role: userEntity?.role || "",
-            status: hasCompleteProfile ? "active" : "pending_profile",
+            email: user.email || "",
+            role: user.role || "",
+            status: user.isActive ? "active" : "inactive",
           };
         }
       );
@@ -211,12 +243,12 @@ export function ManageUsersComponent() {
   const handleAddUser = async (user: Omit<User, "id">) => {
     try {
       setError(null);
+      setSuccess(null);
 
       console.log("👤 Creating new user:", user);
 
       // Validate authentication before attempting user creation
-      const authContext = (window as any).__AUTH_CONTEXT__;
-      if (!authContext?.authState?.isAuthenticated) {
+      if (!authState.isAuthenticated) {
         const authError = "You must be logged in to create users. Please log in and try again.";
         setError(authError);
         throw new Error(authError);
@@ -230,9 +262,33 @@ export function ManageUsersComponent() {
       });
 
       console.log("✅ User account created successfully:", newUser);
+
+      // If the user is a student, enroll them in the specified section
+      if (user.role === "STUDENT" && user.section) {
+        console.log("📚 Enrolling student in section:", {
+          studentId: newUser,
+          sectionId: user.section,
+        });
+
+        try {
+          await enrollmentService.assignStudentToSection({
+            studentId: newUser,
+            sectionId: user.section as string,
+          });
+          console.log("✅ Student enrolled successfully");
+        } catch (enrollmentErr) {
+          console.error("❌ Failed to enroll student:", enrollmentErr);
+          // Don't throw here - user account was created successfully
+          setError("User created but enrollment failed. Please enroll manually.");
+        }
+      }
+
       console.log(
         "ℹ️ Note: Profile will be created when user logs in for the first time"
       );
+
+      // Set success message
+      setSuccess(`User ${user.email} has been successfully added to the system.`);
 
       // Reload users to get the updated list
       console.log("🔄 Reloading users list after creation...");
@@ -278,9 +334,13 @@ export function ManageUsersComponent() {
         userData,
       });
 
+      if (!user.uuid) {
+        throw new Error("User UUID is required for editing");
+      }
+
       // Update user profile - use user UUID for PUT /api/users
       const updateResult = await usersService.updateUser(
-        user.uuid || user.id.toString(),
+        user.uuid,
         {
           firstName: firstName,
           middleName: "",
@@ -333,41 +393,84 @@ export function ManageUsersComponent() {
   };
 
   const handleDeleteUser = async (id: number) => {
+    const user = users.find((u) => u.id === id);
+    if (!user) return;
+
+    // Check if user is an adviser
+    const adviserSections = sections.filter(section => section.adviser?.id === user.profileId);
+    if (adviserSections.length > 0) {
+      setUserToDelete(user);
+      setAdviserDeleteDialogOpen(true);
+    } else {
+      setUserToDelete(user);
+      setDeleteDialogOpen(true);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!userToDelete) return;
+
+    setIsDeleting(true);
     try {
       setError(null);
 
-      const user = users.find((u) => u.id === id);
-      if (!user) {
-        throw new Error("User not found");
-      }
-
-      if (!user.profileId) {
-        throw new Error(
-          "Cannot delete: this user has no profile yet. Ask the user to log in and create a profile first."
-        );
-      }
-
-      console.log("🗑️ Deleting profile:", {
-        tableId: user.id,
-        userUuid: user.uuid,
-        profileId: user.profileId,
-        userName: user.name,
-        userEmail: user.email,
+      console.log("🗑️ Deleting user:", {
+        tableId: userToDelete.id,
+        userUuid: userToDelete.uuid,
+        profileId: userToDelete.profileId,
+        userName: userToDelete.name,
+        userEmail: userToDelete.email,
       });
 
-      await profilesService.deleteProfile(user.profileId);
+      if (!userToDelete.uuid) {
+        throw new Error("User UUID is required for deletion");
+      }
+      await usersService.deleteUser(userToDelete.uuid);
 
-      console.log("Profile deleted successfully:", id);
+      console.log("User deleted successfully:", userToDelete.id);
 
-      // Reload users to get the updated list
+      // Set success message
+      setSuccess("User deleted successfully. All associated records have been preserved.");
+
+      // Refresh the users list
       await loadUsers();
+
+      // Close the dialog
+      setDeleteDialogOpen(false);
+      setAdviserDeleteDialogOpen(false);
+      setUserToDelete(null);
     } catch (err) {
-      const errorMessage =
-        err instanceof Error ? err.message : "Failed to delete user";
-      setError(errorMessage);
       console.error("Failed to delete user:", err);
-      throw new Error(errorMessage);
+      let errorMessage = "Failed to delete user";
+
+      if (err instanceof Error) {
+        // Handle network connectivity errors
+        if (err.message.includes('fetch') || err.message.includes('network') || err.message.includes('connection')) {
+          errorMessage = "Network error: Please check your internet connection and try again.";
+        } else if (err.message.includes('timeout')) {
+          errorMessage = "Request timed out: The server is taking too long to respond. Please try again.";
+        } else if (err.message.includes('404')) {
+          errorMessage = "User not found: The item may have already been deleted.";
+        } else if (err.message.includes('500')) {
+          errorMessage = "Server error: Please try again later or contact your administrator.";
+        } else if (err.message.includes('401') || err.message.includes('403')) {
+          errorMessage = "Authentication error: Please refresh the page and log in again.";
+        } else {
+          // Use the specific error message from the API
+          errorMessage = err.message;
+        }
+      }
+
+      setError(errorMessage);
+    } finally {
+      setIsDeleting(false);
     }
+  };
+
+  const handleCancelDelete = () => {
+    setDeleteDialogOpen(false);
+    setAdviserDeleteDialogOpen(false);
+    setUserToDelete(null);
   };
 
   const handleToggleUserStatus = async (id: number) => {
@@ -387,7 +490,10 @@ export function ManageUsersComponent() {
         userEmail: user.email,
       });
 
-      await usersService.toggleUserStatus(user.uuid || user.id.toString());
+      if (!user.uuid) {
+        throw new Error("User UUID is required for status toggle");
+      }
+      await usersService.toggleUserStatus(user.uuid);
 
       console.log("✅ User status toggled successfully:", id);
 
@@ -478,6 +584,13 @@ export function ManageUsersComponent() {
 
   return (
     <>
+      {success && (
+        <div className="mb-4 p-4 bg-green-50 border border-green-200 rounded-md">
+          <div className="text-green-800 font-medium">Success</div>
+          <div className="text-green-600 text-sm">{success}</div>
+        </div>
+      )}
+
       {error && (
         <div className="mb-4 p-4 bg-red-50 border border-red-200 rounded-md">
           <div className="text-red-800 font-medium">Error</div>
@@ -516,6 +629,26 @@ export function ManageUsersComponent() {
           resetOtp: true,
         }}
       />
+
+      <DeleteConfirmationDialog
+        isOpen={deleteDialogOpen}
+        onClose={handleCancelDelete}
+        onConfirm={handleConfirmDelete}
+        title="Delete User"
+        description="Are you sure you want to delete this user? This action cannot be undone."
+        itemName={userToDelete?.name}
+        isLoading={isDeleting}
+      />
+
+      <AdviserDeleteConfirmationDialog
+        isOpen={adviserDeleteDialogOpen}
+        onClose={handleCancelDelete}
+        onConfirm={handleConfirmDelete}
+        adviserName={userToDelete?.name || ""}
+        sectionNames={sections.filter(section => section.adviser?.id === userToDelete?.profileId).map(section => `${section.gradeLevel}-${section.name}`)}
+        isLoading={isDeleting}
+      />
+
     </>
   );
 }

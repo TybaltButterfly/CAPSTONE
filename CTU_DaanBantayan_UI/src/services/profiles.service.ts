@@ -18,6 +18,7 @@ import {
 class ProfilesService {
   /**
    * Create a new profile for the current user
+   * For teachers, includes optional password setting during profile creation
    */
   async createProfile(profileData: CreateProfileRequest): Promise<string> {
     try {

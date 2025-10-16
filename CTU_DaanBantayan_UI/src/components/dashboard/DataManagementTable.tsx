@@ -44,6 +44,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { DeleteConfirmationDialog } from "./DeleteConfirmationDialog";
+
 
 // Generic interfaces
 export interface BaseItem {
@@ -103,6 +105,7 @@ export interface DataManagementTableProps {
   addModalTitle?: string;
   editModalDescription?: string;
   addModalDescription?: string;
+  showAddButton?: boolean;
   getBadgeColor?: (key: string, value: unknown) => string;
   actions?: {
     edit?: boolean;
@@ -145,6 +148,7 @@ export function DataManagementTable({
   addModalTitle = "Add New Item",
   editModalDescription = "Update the item details below.",
   addModalDescription = "Fill in the details to create a new item.",
+  showAddButton = true,
   getBadgeColor,
   actions = { edit: true, statusToggle: true, delete: true },
 }: DataManagementTableProps) {
@@ -162,6 +166,8 @@ export function DataManagementTable({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [itemToDelete, setItemToDelete] = useState<BaseItem | null>(null);
 
   const firstInputRef = useRef<HTMLInputElement>(null);
 
@@ -326,19 +332,34 @@ export function DataManagementTable({
     onStatusToggle?.(itemId);
   };
 
-  const handleDeleteItem = async (itemId: number) => {
-    if (!onDelete) return;
+  const handleDeleteClick = (item: BaseItem) => {
+    setItemToDelete(item);
+    setDeleteDialogOpen(true);
+  };
+
+  const handleDeleteConfirm = async () => {
+    if (!itemToDelete) return;
+
+    const itemId = itemToDelete.id;
+    setDeleteDialogOpen(false);
+    setItemToDelete(null);
 
     // Add to deleting set to show loading state
     setDeletingItemIds((prev) => new Set(prev).add(itemId));
 
     try {
-      // Call the async delete handler
-      await onDelete(itemId);
+      if (onDelete) {
+        // Call the delete handler (can be sync or async)
+        const result = onDelete(itemId);
 
-      // Only remove from local state after successful deletion
-      const updatedItems = items.filter((item) => item.id !== itemId);
-      setItems(updatedItems);
+        // If it's a promise, await it
+        if (result instanceof Promise) {
+          await result;
+        }
+
+        // Remove from local state after successful deletion
+        setItems((prev) => prev.filter(item => item.id !== itemId));
+      }
     } catch (error) {
       // If delete fails, don't remove from local state
       console.error("Delete operation failed:", error);
@@ -714,15 +735,16 @@ export function DataManagementTable({
               )}
 
               {/* Add Item Button */}
-              <Dialog open={isModalOpen} onOpenChange={handleModalClose}>
-                <DialogTrigger asChild>
-                  <Button
-                    onClick={handleAddItem}
-                    className="btn-ctu-primary shadow-sm whitespace-nowrap">
-                    <IconPlus className="h-4 w-4 mr-2" />
-                    {addButtonText}
-                  </Button>
-                </DialogTrigger>
+              {showAddButton !== false && (
+                <Dialog open={isModalOpen} onOpenChange={handleModalClose}>
+                  <DialogTrigger asChild>
+                    <Button
+                      onClick={handleAddItem}
+                      className="btn-ctu-primary shadow-sm whitespace-nowrap">
+                      <IconPlus className="h-4 w-4 mr-2" />
+                      {addButtonText}
+                    </Button>
+                  </DialogTrigger>
                 <DialogContent className="sm:max-w-[500px]">
                   <DialogHeader>
                     <DialogTitle>
@@ -798,6 +820,7 @@ export function DataManagementTable({
                   </form>
                 </DialogContent>
               </Dialog>
+              )}
             </div>
           </div>
           {/* Items Table */}
@@ -958,7 +981,7 @@ export function DataManagementTable({
                                   {actions.delete && (
                                     <DropdownMenuItem
                                       variant="destructive"
-                                      onClick={() => handleDeleteItem(item.id)}
+                                      onClick={() => onDelete?.(item.id)}
                                       disabled={deletingItemIds.has(item.id)}
                                     >
                                       {deletingItemIds.has(item.id) ? (
@@ -992,6 +1015,17 @@ export function DataManagementTable({
           </div>
         </div>
       </div>
+
+      <DeleteConfirmationDialog
+        isOpen={deleteDialogOpen}
+        onClose={() => setDeleteDialogOpen(false)}
+        onConfirm={handleDeleteConfirm}
+        title="Delete Item"
+        description="Are you sure you want to delete this item? This action cannot be undone."
+        itemName={String(itemToDelete?.name || itemToDelete?.title || `Item ${itemToDelete?.id}`)}
+        isLoading={deletingItemIds.has(itemToDelete?.id || 0)}
+      />
+
     </>
   );
 }

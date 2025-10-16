@@ -21,6 +21,7 @@ interface TeacherLoad {
   teacherName: string;
   subjectName: string;
   sectionName: string;
+  days: string;
   startTime: string;
   endTime: string;
   teacherId?: string;
@@ -51,6 +52,16 @@ const columns: TableColumn[] = [
     searchable: true,
     render: (value: unknown) => (
       <span className="inline-flex items-center rounded-md bg-gray-50 px-2 py-1 text-xs font-medium text-gray-600 ring-1 ring-inset ring-gray-500/10">
+        {value as string}
+      </span>
+    ),
+  },
+  {
+    key: "days",
+    label: "Days",
+    searchable: true,
+    render: (value: unknown) => (
+      <span className="inline-flex items-center rounded-md bg-green-50 px-2 py-1 text-xs font-medium text-green-700 ring-1 ring-inset ring-green-700/10">
         {value as string}
       </span>
     ),
@@ -106,6 +117,24 @@ const getFormFields = (
     options: sections,
   },
   {
+    key: "days",
+    label: "Days",
+    type: "select",
+    required: true,
+    options: [
+      { value: "MWF", label: "Monday, Wednesday, Friday" },
+      { value: "TTH", label: "Tuesday, Thursday" },
+      { value: "MW", label: "Monday, Wednesday" },
+      { value: "TF", label: "Tuesday, Friday" },
+      { value: "M", label: "Monday" },
+      { value: "T", label: "Tuesday" },
+      { value: "W", label: "Wednesday" },
+      { value: "TH", label: "Thursday" },
+      { value: "F", label: "Friday" },
+      { value: "S", label: "Saturday" },
+    ],
+  },
+  {
     key: "startTime",
     label: "Start Time",
     type: "time",
@@ -139,6 +168,22 @@ const getFilterOptions = (
     key: "sectionId",
     label: "Section",
     options: sections,
+  },
+  {
+    key: "days",
+    label: "Days",
+    options: [
+      { value: "MWF", label: "Monday, Wednesday, Friday" },
+      { value: "TTH", label: "Tuesday, Thursday" },
+      { value: "MW", label: "Monday, Wednesday" },
+      { value: "TF", label: "Tuesday, Friday" },
+      { value: "M", label: "Monday" },
+      { value: "T", label: "Tuesday" },
+      { value: "W", label: "Wednesday" },
+      { value: "TH", label: "Thursday" },
+      { value: "F", label: "Friday" },
+      { value: "S", label: "Saturday" },
+    ],
   },
 ];
 
@@ -236,6 +281,7 @@ export default function TeacherLoadsComponent() {
         teacherName: `${schedule.teacher.firstName} ${schedule.teacher.lastName}`,
         subjectName: schedule.subject.name,
         sectionName: schedule.section.name,
+        days: '', // Placeholder for days field
         startTime: schedule.startTime.split('T')[1]?.substring(0, 5) || '00:00',
         endTime: schedule.endTime.split('T')[1]?.substring(0, 5) || '00:00',
         teacherId: schedule.teacher.id,
@@ -262,6 +308,7 @@ export default function TeacherLoadsComponent() {
         teacherId: data.teacherId as string,
         subjectId: data.subjectId as string,
         sectionId: data.sectionId as string,
+        days: data.days as string,
         startTime: convertTimeToDateTime(data.startTime as string),
         endTime: convertTimeToDateTime(data.endTime as string),
       };
@@ -309,6 +356,7 @@ export default function TeacherLoadsComponent() {
         teacherId: data.teacherId as string,
         subjectId: data.subjectId as string,
         sectionId: data.sectionId as string,
+        days: data.days as string,
         startTime: convertTimeToDateTime(data.startTime as string),
         endTime: convertTimeToDateTime(data.endTime as string),
       };
