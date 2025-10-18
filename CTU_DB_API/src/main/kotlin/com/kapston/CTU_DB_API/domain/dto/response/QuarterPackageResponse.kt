@@ -11,7 +11,7 @@ data class QuarterPackageResponse(
     val quarter: Quarter,
     val status: PackageStatus,
     val submittedAt: LocalDateTime?,
-    val adviser: AdviserResponse,
+    val adviser: AdviserResponse?,
     val createdAt: LocalDateTime?,
     val updatedAt: LocalDateTime?
 )

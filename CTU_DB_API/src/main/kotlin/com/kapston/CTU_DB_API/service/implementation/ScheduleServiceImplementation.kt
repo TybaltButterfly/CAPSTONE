@@ -88,6 +88,7 @@ class ScheduleServiceImplementation(
                 teacher = teacher,
                 subject = subject,
                 section = section,
+                days = scheduleRequest.days,
                 startTime = scheduleRequest.startTime,
                 endTime = scheduleRequest.endTime
             )
@@ -206,6 +207,7 @@ class ScheduleServiceImplementation(
                 teacher = teacher,
                 subject = subject,
                 section = section,
+                days = scheduleRequest.days,
                 startTime = scheduleRequest.startTime,
                 endTime = scheduleRequest.endTime,
                 createdAt = existingSchedule.createdAt,

@@ -26,6 +26,9 @@ data class ScheduleEntity(
     @GeneratedValue(strategy = GenerationType.UUID)
     val id: UUID? = null,
 
+    @Column(name = "days", nullable = false)
+    val days: String,
+
     @Column(name = "start_time", nullable = false)
     val startTime: LocalDateTime,
 

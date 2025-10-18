@@ -276,19 +276,25 @@ class UserServiceImpl(
     ): Pair<List<UserEntity>, Long> {
         println("🔍 Searching users with filters - email: $email, role: $role, grade: $grade, section: $section")
 
-        // For now, implement basic search by email and role
-        // Grade and section filtering would require joining with profile and section tables
         val pageable = PageRequest.of(page, size)
 
+        // Convert role string to enum (safe conversion)
+        val roleEnum = try {
+            role?.takeIf { it.isNotBlank() }?.let { com.kapston.CTU_DB_API.domain.Enums.Role.valueOf(it.uppercase()) }
+        } catch (e: IllegalArgumentException) {
+            println("⚠️ Invalid role value: $role. Ignoring role filter.")
+            null
+        }
+
         val usersPage = when {
-            !email.isNullOrBlank() && !role.isNullOrBlank() -> {
-                userRepo.findByEmailContainingAndRole(email, role, pageable)
+            !email.isNullOrBlank() && roleEnum != null -> {
+                userRepo.findByEmailContainingAndRole(email, roleEnum, pageable)
             }
             !email.isNullOrBlank() -> {
                 userRepo.findByEmailContaining(email, pageable)
             }
-            !role.isNullOrBlank() -> {
-                userRepo.findByRole(role, pageable)
+            roleEnum != null -> {
+                userRepo.findByRole(roleEnum, pageable)
             }
             else -> {
                 userRepo.findAll(pageable)

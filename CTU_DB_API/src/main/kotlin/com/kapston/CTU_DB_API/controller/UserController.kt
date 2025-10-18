@@ -57,14 +57,9 @@ class UserController(
                     .body("Password is required and cannot be empty")
             }
 
-            if (user.role == null) {
-                println("❌ Validation failed: Role is required")
-                return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                    .body("Role is required")
-            }
-
             val hashPass = user.password.hashPassword()
-            val hashedUser = RegisterRequest(email = user.email, password = hashPass, user.role)
+            val hashedUser = RegisterRequest(email = user.email, password = hashPass, role = user.role)
+
 
             println("🔐 Creating user with hashed password...")
             val userResponse = userService.create(hashedUser)

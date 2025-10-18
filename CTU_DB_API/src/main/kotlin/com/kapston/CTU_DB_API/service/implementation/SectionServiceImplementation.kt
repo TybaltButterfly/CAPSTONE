@@ -43,17 +43,30 @@ class SectionServiceImplementation(
     ): Page<SectionResponse> {
         val pageable = PageRequest.of(page, size)
         val rawResults = sectionRepository.search(gradeLevel, name, adviserName, pageable)
+
         return rawResults.map { row ->
+            val id = row[0] as UUID
+            val sectionName = row[1] as String
+            val sectionGrade = row[2] as String
+
+            // Safely handle adviser columns (they can be null now)
+            val adviserId = row.getOrNull(3) as UUID?
+            val adviserFirst = row.getOrNull(4) as String?
+            val adviserLast = row.getOrNull(5) as String?
+            val adviserFull = row.getOrNull(6) as String?
+
             SectionResponse(
-                id = row[0] as UUID,
-                name = row[1] as String,
-                gradeLevel = row[2] as String,
-                adviser = AdviserResponse(
-                    id = row[3] as UUID,
-                    firstName = row[4] as String,
-                    lastName = row[5] as String,
-                    fullName = row[6] as String
-                )
+                id = id,
+                name = sectionName,
+                gradeLevel = sectionGrade,
+                adviser = if (adviserId != null)
+                    AdviserResponse(
+                        id = adviserId,
+                        firstName = adviserFirst ?: "",
+                        lastName = adviserLast ?: "",
+                        fullName = adviserFull ?: ""
+                    )
+                else null
             )
         }
     }
@@ -210,7 +223,7 @@ class SectionServiceImplementation(
         // Ensure adviser entity is properly initialized to avoid Hibernate proxy serialization issues
         val adviserEntity = section.adviser
         // Access properties to trigger lazy loading
-        val adviserId = adviserEntity?.id!!
+        val adviserId = adviserEntity?.id
         val adviserFirstName = adviserEntity?.firstName ?: ""
         val adviserLastName = adviserEntity?.lastName ?: ""
 
@@ -218,12 +231,12 @@ class SectionServiceImplementation(
             sectionId = section.id!!,
             sectionName = section.name,
             gradeLevel = section.gradeLevel,
-            adviser = AdviserResponse(
+            adviser = if (adviserId != null) AdviserResponse(
                 id = adviserId,
                 firstName = adviserFirstName,
                 lastName = adviserLastName,
                 fullName = "$adviserFirstName $adviserLastName".trim()
-            ),
+            ) else null,
             dependencies = dependencyDetails
         )
     }

@@ -132,12 +132,14 @@ class RecordServiceImplementation(
         quarter = quarter,
         status = status,
         submittedAt = submittedAt,
-        adviser = AdviserResponse(
-            id = adviser.id!!,
-            firstName = adviser.firstName,
-            lastName = adviser.lastName,
-            fullName = "${adviser.firstName} ${adviser.lastName}"
-        ),
+        adviser = adviser?.let {
+            AdviserResponse(
+                id = it.id!!,
+                firstName = it.firstName,
+                lastName = it.lastName,
+                fullName = "${it.firstName} ${it.lastName}"
+            )
+        },
         createdAt = createdAt,
         updatedAt = updatedAt
     )

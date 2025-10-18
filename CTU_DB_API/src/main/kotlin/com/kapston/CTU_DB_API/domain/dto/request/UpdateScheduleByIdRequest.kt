@@ -7,6 +7,7 @@ data class UpdateScheduleByIdRequest(
     val teacherId: UUID,
     val subjectId: UUID,
     val sectionId: UUID,
+    val days: String,
     val startTime: LocalDateTime,
     val endTime: LocalDateTime
 )

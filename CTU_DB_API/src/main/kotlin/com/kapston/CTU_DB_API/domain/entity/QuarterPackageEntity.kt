@@ -2,6 +2,7 @@ package com.kapston.CTU_DB_API.domain.entity
 
 import com.kapston.CTU_DB_API.domain.Enums.PackageStatus
 import com.kapston.CTU_DB_API.domain.Enums.Quarter
+import com.kapston.CTU_DB_API.domain.dto.response.QuarterPackageResponse
 import jakarta.persistence.*
 import org.hibernate.annotations.CreationTimestamp
 import org.hibernate.annotations.UpdateTimestamp
@@ -28,8 +29,8 @@ class QuarterPackageEntity(
     var submittedAt: LocalDateTime? = null,
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "adviser_id", nullable = false)
-    var adviser: ProfileEntity,
+    @JoinColumn(name = "adviser_id", nullable = true)
+    var adviser: ProfileEntity?,
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
@@ -43,3 +44,23 @@ class QuarterPackageEntity(
     @Column(name = "updated_at")
     var updatedAt: LocalDateTime? = null
 )
+
+{
+    fun toResponse(): QuarterPackageResponse = QuarterPackageResponse(
+        id = id!!,
+        section = section.toResponse(),
+        quarter = quarter,
+        status = status,
+        submittedAt = submittedAt,
+        adviser = adviser?.let {
+            com.kapston.CTU_DB_API.domain.dto.response.AdviserResponse(
+                id = it.id!!,
+                firstName = it.firstName,
+                lastName = it.lastName,
+                fullName = "${it.firstName} ${it.lastName}"
+            )
+        },
+        createdAt = createdAt,
+        updatedAt = updatedAt
+    )
+}

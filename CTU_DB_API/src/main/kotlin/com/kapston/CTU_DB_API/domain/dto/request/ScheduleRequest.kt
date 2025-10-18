@@ -11,6 +11,7 @@ data class ScheduleRequest(
     val teacher: ProfileEntity,
     val subject: SubjectEntity,
     val section: SectionEntity,
+    val days: String,
     val startTime: LocalDateTime,
     val endTime: LocalDateTime,
     val createdAt: LocalDateTime = LocalDateTime.now()
@@ -22,6 +23,7 @@ data class ScheduleRequest(
         teacher = teacher,
         subject = subject,
         section = section,
+        days = days,
         startTime = startTime,
         endTime = endTime,
         createdAt = createdAt,

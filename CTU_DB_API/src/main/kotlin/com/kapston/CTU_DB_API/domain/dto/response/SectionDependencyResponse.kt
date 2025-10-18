@@ -6,7 +6,7 @@ data class SectionDependencyResponse(
     val sectionId: UUID,
     val sectionName: String,
     val gradeLevel: String,
-    val adviser: AdviserResponse,
+    val adviser: AdviserResponse?,
     val dependencies: DependencyDetails
 )
 

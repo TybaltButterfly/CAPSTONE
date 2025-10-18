@@ -1,20 +1,17 @@
 package com.kapston.CTU_DB_API
 
+import io.github.cdimascio.dotenv.Dotenv
 import org.springframework.boot.autoconfigure.SpringBootApplication
 import org.springframework.boot.runApplication
-import io.github.cdimascio.dotenv.dotenv
 
 @SpringBootApplication
 class CtuDbApiApplication
 
 fun main(args: Array<String>) {
-	val dotenv = dotenv {
-		ignoreIfMissing = true
-		directory = "."
-	}
-	dotenv.entries().forEach {
-		System.setProperty(it.key, it.value)
-	}
+    // ✅ Load .env file first
+    Dotenv.configure()
+        .ignoreIfMissing() // avoid crashing if .env missing
+        .load()
 
-	runApplication<CtuDbApiApplication>(*args)
+    runApplication<CtuDbApiApplication>(*args)
 }
