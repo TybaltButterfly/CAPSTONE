@@ -49,7 +49,7 @@ import { DeleteConfirmationDialog } from "./DeleteConfirmationDialog";
 
 // Generic interfaces
 export interface BaseItem {
-  id: number;
+  id: string | number;
   status?: string;
   [key: string]: unknown;
 }
@@ -87,13 +87,13 @@ export interface DataManagementTableProps {
   formFields: FormField[];
   filterOptions?: FilterOption[];
   onAdd?: (item: Omit<BaseItem, "id">) => void;
-  onEdit?: (id: number, item: Partial<BaseItem>) => void;
-  onDelete?: (id: number) => void | Promise<void>;
-  onStatusToggle?: (id: number) => void;
+  onEdit?: (id: string | number, item: Partial<BaseItem>) => void;
+  onDelete?: (id: string | number) => void | Promise<void>;
+  onStatusToggle?: (id: string | number) => void;
   onRefresh?: () => void | Promise<void>;
-  onChangeEmail?: (id: number) => void | Promise<void>;
-  onResetPassword?: (id: number) => void | Promise<void>;
-  onResetOtp?: (id: number) => void | Promise<void>;
+  onChangeEmail?: (id: string | number) => void | Promise<void>;
+  onResetPassword?: (id: string | number) => void | Promise<void>;
+  onResetOtp?: (id: string | number) => void | Promise<void>;
   onAssignStudent?: (student: BaseItem) => void;
   onMoveStudent?: (student: BaseItem) => void;
   onMarkInactive?: (student: BaseItem) => void;
@@ -157,10 +157,10 @@ export function DataManagementTable({
   const [filters, setFilters] = useState<Record<string, string>>({});
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isEditMode, setIsEditMode] = useState(false);
-  const [editingItem, setEditingItem] = useState<number | null>(null);
+  const [editingItem, setEditingItem] = useState<string | number | null>(null);
   const [formData, setFormData] = useState<Record<string, unknown>>({});
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [deletingItemIds, setDeletingItemIds] = useState<Set<number>>(
+  const [deletingItemIds, setDeletingItemIds] = useState<Set<string | number>>(
     new Set()
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -248,9 +248,13 @@ export function DataManagementTable({
         await onEdit?.(editingItem, formData);
       } else {
         // Add new item
+        const maxId = items.length > 0 ? Math.max(...items.map((i) => {
+          const id = i.id;
+          return typeof id === 'number' ? id : parseInt(String(id)) || 0;
+        })) : 0;
         const newItem: BaseItem = {
           ...formData,
-          id: Math.max(...items.map((i) => i.id), 0) + 1,
+          id: maxId + 1,
           status: (formData.status as string) || "active",
         };
         const updatedItems = [...items, newItem];
@@ -308,7 +312,7 @@ export function DataManagementTable({
     setIsModalOpen(true);
   };
 
-  const handleEditItem = (itemId: number) => {
+  const handleEditItem = (itemId: string | number) => {
     const itemToEdit = items.find((item) => item.id === itemId);
     if (itemToEdit) {
       const editFormData: Record<string, unknown> = {};
@@ -322,7 +326,7 @@ export function DataManagementTable({
     }
   };
 
-  const handleStatusToggle = (itemId: number) => {
+  const handleStatusToggle = (itemId: string | number) => {
     const updatedItems = items.map((item) =>
       item.id === itemId
         ? { ...item, status: item.status === "active" ? "inactive" : "active" }
@@ -981,7 +985,7 @@ export function DataManagementTable({
                                   {actions.delete && (
                                     <DropdownMenuItem
                                       variant="destructive"
-                                      onClick={() => onDelete?.(item.id)}
+                                      onClick={() => handleDeleteClick(item)}
                                       disabled={deletingItemIds.has(item.id)}
                                     >
                                       {deletingItemIds.has(item.id) ? (
@@ -1022,7 +1026,7 @@ export function DataManagementTable({
         onConfirm={handleDeleteConfirm}
         title="Delete Item"
         description="Are you sure you want to delete this item? This action cannot be undone."
-        itemName={String(itemToDelete?.name || itemToDelete?.title || `Item ${itemToDelete?.id}`)}
+        itemName={String(itemToDelete?.subjectName || itemToDelete?.name || itemToDelete?.title || `Item ${itemToDelete?.id}`)}
         isLoading={deletingItemIds.has(itemToDelete?.id || 0)}
       />
 

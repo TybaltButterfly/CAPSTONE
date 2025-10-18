@@ -9,10 +9,10 @@ import {
 } from "../DataManagementTable";
 import { useEffect, useState } from "react";
 import { sectionsService } from "@/services/sections.service";
-import { profilesService } from "@/services/profiles.service";
+import { usersService } from "@/services/users.service";
 import { TableLoading } from "@/components/utils";
 import { DeleteConfirmationDialog } from "../DeleteConfirmationDialog";
-import { AdviserSummary } from "@/types/api";
+import { AdviserSummary, Role } from "@/types/api";
 
 // Adviser object interface for API response
 interface AdviserObject {
@@ -104,18 +104,19 @@ export function ManageSectionsComponent() {
       // Fetch sections and teachers in parallel
       const [sectionsResponse, teachersResponse] = await Promise.all([
         sectionsService.getAllSections(),
-        profilesService.getAllTeachers(),
+        usersService.getAllSystemUsers({ role: Role.TEACHER, size: 1000 }),
       ]);
 
       // Transform API sections to component sections
-      const transformedSections: Section[] = (sectionsResponse || []).map(
+      const sectionsArray = Array.isArray(sectionsResponse) ? sectionsResponse : [];
+      const transformedSections: Section[] = sectionsArray.map(
         (apiSection) => {
           console.log("🔍 Processing API section:", apiSection);
           console.log("🔍 Adviser field type:", typeof apiSection.adviser);
           console.log("🔍 Adviser field value:", apiSection.adviser);
 
           // Handle adviser field - could be string or object
-          let adviserName = "Unknown Adviser";
+          let adviserName = "No adviser assigned";
           let adviserId = apiSection.id; // Default to section ID
 
           try {
@@ -161,18 +162,18 @@ export function ManageSectionsComponent() {
                   "❌ Adviser object doesn't have expected name properties:",
                   adviserObj
                 );
-                adviserName = "Unknown Adviser";
+                adviserName = "No Adviser Assigned";
               }
             } else {
               console.log(
                 "❌ Adviser field is neither string nor valid object:",
                 apiSection.adviser
               );
-              adviserName = "Unknown Adviser";
+              adviserName = "No Adviser Assigned";
             }
           } catch (error) {
             console.error("🚨 Error processing adviser field:", error);
-            adviserName = "Unknown Adviser";
+            adviserName = "No Adviser Assigned";
           }
 
           // Final safeguard: ensure adviserName is always a string
@@ -185,7 +186,7 @@ export function ManageSectionsComponent() {
               type: typeof adviserName,
               adviserField: apiSection.adviser,
             });
-            adviserName = "Unknown Adviser";
+            adviserName = "No Adviser Assigned";
           }
 
           const transformedSection = {
@@ -195,7 +196,7 @@ export function ManageSectionsComponent() {
             gradeLevel: apiSection.gradeLevel,
             adviserId: adviserId,
             adviserName:
-              typeof adviserName === "string" ? adviserName : "Unknown Adviser",
+              typeof adviserName === "string" ? adviserName : "No Adviser Assigned",
           };
 
           console.log("📋 Final transformed section:", transformedSection);
@@ -204,10 +205,17 @@ export function ManageSectionsComponent() {
       );
 
       // Transform teachers to adviser options
-      const adviserOptions = teachersResponse.map((teacher) => ({
-        id: teacher.id,
-        name: `${teacher.firstName} ${teacher.lastName}`,
-      }));
+      const teachersArray = Array.isArray(teachersResponse.content) ? teachersResponse.content : [];
+      const adviserOptions = teachersArray.map((teacher) => {
+        // Use profile name if available, otherwise fallback to email
+        const displayName = teacher.profile
+          ? `${teacher.profile.firstName} ${teacher.profile.lastName}`.trim()
+          : teacher.email;
+        return {
+          id: teacher.id,
+          name: displayName,
+        };
+      });
 
       setSections(transformedSections);
       setAdvisers(adviserOptions);
@@ -240,7 +248,7 @@ export function ManageSectionsComponent() {
       console.log("👤 Selected adviser:", adviser);
       console.log("🔍 Looking for adviserId:", section.adviserId);
 
-      const adviserName = adviser?.name || "Unknown Adviser";
+      const adviserName = adviser?.name || "No Adviser Assigned";
       console.log("📝 Using adviser name:", adviserName);
 
       const newSectionData = {
@@ -292,7 +300,7 @@ export function ManageSectionsComponent() {
       let adviserName = currentSection.adviserName;
       if (sectionData.adviserId) {
         const adviser = advisers.find((a) => a.id === sectionData.adviserId);
-        adviserName = adviser?.name || "Unknown Adviser";
+        adviserName = adviser?.name || "No Adviser Assigned";
         console.log("👤 Updated adviser:", adviser);
       }
 

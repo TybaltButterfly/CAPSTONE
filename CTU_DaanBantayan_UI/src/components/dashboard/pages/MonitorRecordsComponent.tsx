@@ -274,7 +274,7 @@ export function MonitorRecordsComponent() {
   const transformedPackages = packages.map((pkg) => ({
     id: pkg.id,
     sectionName: pkg.section.name,
-    adviserName: pkg.adviser.fullName,
+    adviserName: pkg.adviser?.fullName || "No Adviser",
     quarter: pkg.quarter,
     submittedAt: pkg.submittedAt,
     status: pkg.status,
@@ -360,7 +360,7 @@ export function MonitorRecordsComponent() {
                 </div>
                 <div>
                   <Label>Adviser</Label>
-                  <p className="text-sm text-muted-foreground">{selectedPackage.adviser.fullName}</p>
+                  <p className="text-sm text-muted-foreground">{selectedPackage.adviser?.fullName || "No Adviser"}</p>
                 </div>
                 <div>
                   <Label>Quarter</Label>

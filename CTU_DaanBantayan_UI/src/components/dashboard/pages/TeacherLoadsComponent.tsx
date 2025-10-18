@@ -14,6 +14,7 @@ import { usersService } from "@/services/users.service";
 import { subjectsService } from "@/services/subjects.service";
 import { sectionsService } from "@/services/sections.service";
 import { Profile, Subject, Section, CreateScheduleRequest, CreateScheduleByIdRequest, UpdateScheduleByIdRequest, ApiPaginatedResponse } from "@/types/api";
+import { DeleteConfirmationDialog } from "../DeleteConfirmationDialog";
 
 // Teacher Load interface (using string ID to match API UUIDs)
 interface TeacherLoad {
@@ -194,6 +195,8 @@ export default function TeacherLoadsComponent() {
   const [sections, setSections] = useState<{ value: string; label: string }[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [teacherLoadToDelete, setTeacherLoadToDelete] = useState<TeacherLoad | null>(null);
 
   // Helper function to convert time string to ISO 8601 datetime
   const convertTimeToDateTime = (timeString: string): string => {
@@ -225,40 +228,56 @@ export default function TeacherLoadsComponent() {
   const loadInitialData = async () => {
     try {
       const [teachersResponse, subjectsData, sectionsData] = await Promise.all([
-        usersService.getAllUsers(),
+        usersService.getAllSystemUsers({ role: "TEACHER", size: 1000 }),
         subjectsService.getAllSubjects(),
         sectionsService.getAllSections(),
       ]);
 
       console.log("🔍 Debug - Teachers API Response:", teachersResponse);
-      console.log("🔍 Debug - Number of profiles:", teachersResponse.content?.length || 0);
-      console.log("🔍 Debug - First profile structure:", teachersResponse.content?.[0]);
+      console.log("🔍 Debug - Number of system users:", teachersResponse.content?.length || 0);
+      console.log("🔍 Debug - First user structure:", teachersResponse.content?.[0]);
 
-      // Transform teachers data - access the content property
-      const teacherOptions = teachersResponse.content
-        .filter((user: Profile) => {
-          const role = user.user?.role || user.userEntity?.role;
-          console.log("🔍 Debug - User role check:", { userId: user.id, role, isTeacher: role === "TEACHER" });
-          return role === "TEACHER";
-        })
-        .map((user: Profile) => ({
-          value: user.id,
-          label: `${user.firstName} ${user.lastName}`,
-        }));
+      // Transform teachers data - access the content property with validation
+      let teacherOptions: { value: string; label: string }[] = [];
+      if (teachersResponse.content && Array.isArray(teachersResponse.content)) {
+        teacherOptions = teachersResponse.content
+          .filter((user: any) => user.role === "TEACHER" && user.profile)
+          .map((user: any) => {
+            const displayName = user.profile?.firstName && user.profile?.lastName
+              ? `${user.profile.firstName} ${user.profile.lastName}`
+              : user.email || "No Name";
+            return {
+              value: user.profile.id,
+              label: displayName,
+            };
+          });
+      } else {
+        console.error("❌ Teachers API response does not have valid content array:", teachersResponse);
+      }
 
       console.log("🔍 Debug - Filtered teacher options:", teacherOptions);
 
-      // Transform subjects data
-      const subjectOptions = subjectsData.map((subject: Subject) => ({
-        value: subject.id,
-        label: `${subject.subjectCode} - ${subject.name}`,
-      }));
+      // Transform subjects data with validation
+      let subjectOptions: { value: string; label: string }[] = [];
+      if (Array.isArray(subjectsData)) {
+        subjectOptions = subjectsData.map((subject: Subject) => ({
+          value: subject.id,
+          label: `${subject.subjectCode} - ${subject.name}`,
+        }));
+      } else {
+        console.error("❌ Subjects API response is not a valid array:", subjectsData);
+      }
 
-      // Transform sections data
-      const sectionOptions = sectionsData.map((section: Section) => ({
-        value: section.id,
-        label: `${section.name} (${section.gradeLevel})`,
-      }));
+      // Transform sections data with validation
+      let sectionOptions: { value: string; label: string }[] = [];
+      if (Array.isArray(sectionsData)) {
+        sectionOptions = sectionsData.map((section: Section) => ({
+          value: section.id,
+          label: `${section.name} (${section.gradeLevel})`,
+        }));
+      } else {
+        console.error("❌ Sections API response is not a valid array:", sectionsData);
+      }
 
       setTeachers(teacherOptions);
       setSubjects(subjectOptions);
@@ -281,7 +300,7 @@ export default function TeacherLoadsComponent() {
         teacherName: `${schedule.teacher.firstName} ${schedule.teacher.lastName}`,
         subjectName: schedule.subject.name,
         sectionName: schedule.section.name,
-        days: '', // Placeholder for days field
+        days: schedule.days,
         startTime: schedule.startTime.split('T')[1]?.substring(0, 5) || '00:00',
         endTime: schedule.endTime.split('T')[1]?.substring(0, 5) || '00:00',
         teacherId: schedule.teacher.id,
@@ -389,19 +408,29 @@ export default function TeacherLoadsComponent() {
     }
   };
 
-  const handleDeleteTeacherLoad = async (id: number) => {
+  const handleDeleteTeacherLoad = (id: number) => {
+    const teacherLoad = teacherLoads.find(load => load.id === id.toString());
+    if (teacherLoad) {
+      setTeacherLoadToDelete(teacherLoad);
+      setDeleteDialogOpen(true);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!teacherLoadToDelete) return;
+
     try {
       setError(null);
 
       // First, delete from the server
-      await schedulesService.deleteSchedule(id.toString());
+      await schedulesService.deleteSchedule(teacherLoadToDelete.id);
 
       // Then refresh the list from the server to ensure consistency
       await loadTeacherLoads();
 
-      console.log(`✅ Successfully deleted teacher load with ID: ${id}`);
+      console.log(`✅ Successfully deleted teacher load with ID: ${teacherLoadToDelete.id}`);
     } catch (err) {
-      console.error(`❌ Failed to delete teacher load with ID: ${id}`, err);
+      console.error(`❌ Failed to delete teacher load with ID: ${teacherLoadToDelete.id}`, err);
 
       let errorMessage = "Failed to delete teacher load";
 
@@ -425,7 +454,15 @@ export default function TeacherLoadsComponent() {
 
       setError(errorMessage);
       throw new Error(errorMessage);
+    } finally {
+      setDeleteDialogOpen(false);
+      setTeacherLoadToDelete(null);
     }
+  };
+
+  const handleCancelDelete = () => {
+    setDeleteDialogOpen(false);
+    setTeacherLoadToDelete(null);
   };
 
   if (isLoading) {
@@ -456,27 +493,36 @@ export default function TeacherLoadsComponent() {
   }
 
   return (
-    <DataManagementTable
-      title="Teacher Loads"
-      description="Manage teacher assignments, schedules, and workloads"
-      data={teacherLoads as unknown as BaseItem[]}
-      columns={columns}
-      formFields={getFormFields(teachers, subjects, sections)}
-      filterOptions={getFilterOptions(teachers, subjects, sections)}
-      addButtonText="Add Teacher Load"
-      searchPlaceholder="Search teacher loads..."
-      addModalTitle="Add New Teacher Load"
-      editModalTitle="Edit Teacher Load"
-      addModalDescription="Assign a teacher to a subject and section with specific time schedule."
-      editModalDescription="Update teacher assignment and schedule details."
-      onAdd={handleAddTeacherLoad}
-      onEdit={handleEditTeacherLoad}
-      onDelete={handleDeleteTeacherLoad}
-      actions={{
-        edit: true,
-        statusToggle: false,
-        delete: true,
-      }}
-    />
+    <>
+      <DataManagementTable
+        title="Teacher Loads"
+        description="Manage teacher assignments, schedules, and workloads"
+        data={teacherLoads as unknown as BaseItem[]}
+        columns={columns}
+        formFields={getFormFields(teachers, subjects, sections)}
+        filterOptions={getFilterOptions(teachers, subjects, sections)}
+        addButtonText="Add Teacher Load"
+        searchPlaceholder="Search teacher loads..."
+        addModalTitle="Add New Teacher Load"
+        editModalTitle="Edit Teacher Load"
+        addModalDescription="Assign a teacher to a subject and section with specific time schedule."
+        editModalDescription="Update teacher assignment and schedule details."
+        onAdd={handleAddTeacherLoad}
+        onEdit={handleEditTeacherLoad}
+        onDelete={handleDeleteTeacherLoad}
+        actions={{
+          edit: true,
+          statusToggle: false,
+          delete: true,
+        }}
+      />
+      <DeleteConfirmationDialog
+        isOpen={deleteDialogOpen}
+        onClose={handleCancelDelete}
+        onConfirm={handleConfirmDelete}
+        title="Delete Teacher Load"
+        description={`Are you sure you want to delete the teacher load for ${teacherLoadToDelete?.teacherName} - ${teacherLoadToDelete?.subjectName} in ${teacherLoadToDelete?.sectionName}? This action cannot be undone.`}
+      />
+    </>
   );
 }

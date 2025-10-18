@@ -181,7 +181,7 @@ export function ManageUsersComponent() {
       console.log("🔄 Loading users from /api/users...");
 
       // Use the users endpoint which returns system users with profile data
-      const response = await usersService.getAllSystemUsers({ size: 100 });
+      const response = await usersService.getAllSystemUsers({ size: 1000 });
       console.log(
         "📊 Raw API Response from /api/users:",
         JSON.stringify(response, null, 2)

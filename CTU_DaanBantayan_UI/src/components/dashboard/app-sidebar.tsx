@@ -12,6 +12,7 @@ import {
   IconUsers,
   IconChalkboard,
   IconBriefcase,
+  IconPackage,
 } from "@tabler/icons-react";
 
 import {
@@ -33,6 +34,7 @@ export type NavigationItem =
   | "manage-subjects"
   | "manage-class-list"
   | "manage-class-list:"
+  | "manage-quarter-packages"
   | "teacher-loads"
   | "monitor-records"
   | "attendance-overview"
@@ -140,6 +142,7 @@ export function AppSidebar({
                       <span>Manage Class List</span>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
+
                 </SidebarMenu>
               </SidebarGroup>
             </>
@@ -173,6 +176,18 @@ export function AppSidebar({
                       }>
                       <IconChartBar />
                       <span>Encode Records</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      onClick={() => handleNavigation("manage-quarter-packages")}
+                      className={
+                        activeItem === "manage-quarter-packages"
+                          ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                          : "cursor-pointer"
+                      }>
+                      <IconPackage />
+                      <span>Manage Quarter Packages</span>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
                   <SidebarMenuItem>

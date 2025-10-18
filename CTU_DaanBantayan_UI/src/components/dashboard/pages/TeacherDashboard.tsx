@@ -8,6 +8,7 @@ import { DashboardHomeComponent } from "@/components/dashboard/pages/DashboardHo
 import { AttendanceOverviewComponent } from "@/components/dashboard/pages/AttendanceOverviewComponent";
 import { ReportsComponent } from "@/components/dashboard/pages/ReportsComponent";
 import { SettingsComponent } from "@/components/dashboard/pages/SettingsComponent";
+import { ManageQuarterPackagesComponent } from "@/components/dashboard/pages/ManageQuarterPackagesComponent";
 import MaintainancePage from "@/components/MaintainancePage";
 import { useAuth } from "@/contexts/auth.context";
 
@@ -29,6 +30,8 @@ export default function TeacherDashboard() {
         return <MaintainancePage />;
       case "save-options":
         return <MaintainancePage />;
+      case "manage-quarter-packages":
+        return <ManageQuarterPackagesComponent />;
       case "status":
         return <MaintainancePage />;
       case "attendance-overview":

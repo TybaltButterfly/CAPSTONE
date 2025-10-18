@@ -113,7 +113,8 @@ export function ManageClassListComponent({ preSelectedSectionId }: ManageClassLi
 
       // Load sections
       const sectionsResponse = await sectionsService.getAllSections();
-      setSections(sectionsResponse.map(s => ({
+      const sectionsArray = Array.isArray(sectionsResponse) ? sectionsResponse : [];
+      setSections(sectionsArray.map(s => ({
         id: s.id,
         name: s.name,
         gradeLevel: s.gradeLevel

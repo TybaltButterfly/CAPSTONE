@@ -10,6 +10,12 @@ export enum Gender {
   OTHER = "OTHER",
 }
 
+export enum Role {
+  ADMIN = "ADMIN",
+  TEACHER = "TEACHER",
+  STUDENT = "STUDENT",
+}
+
 export enum SectionStatus {
   ACTIVE = "ACTIVE",
   INACTIVE = "INACTIVE",
@@ -127,6 +133,7 @@ export interface Schedule extends BaseEntity {
   teacher: Profile;
   subject: Subject;
   section: Section;
+  days: string;
   startTime: string; // ISO 8601 format
   endTime: string; // ISO 8601 format
 }
@@ -172,6 +179,7 @@ export interface ScheduleResponse extends BaseEntity {
   teacher: ProfileSummary;
   subject: SubjectSummary;
   section: SectionSummary;
+  days: string;
   startTime: string; // ISO 8601 format
   endTime: string; // ISO 8601 format
 }
@@ -380,7 +388,7 @@ export interface QuarterPackageResponse {
   quarter: Quarter;
   status: PackageStatus;
   submittedAt: string | null;
-  adviser: AdviserResponse;
+  adviser: AdviserResponse | null;
   createdAt: string;
   updatedAt: string;
 }

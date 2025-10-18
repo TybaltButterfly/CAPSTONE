@@ -11,6 +11,7 @@ import { ManageUsersComponent as ManageUsersReusable } from "@/components/dashbo
 import { ManageSectionsComponent } from "@/components/dashboard/pages/ManageSectionsComponent";
 import { ManageSubjectsComponent } from "@/components/dashboard/pages/ManageSubjectsComponent";
 import { ManageClassListComponent } from "@/components/dashboard/pages/ManageClassListComponent";
+
 import TeacherLoadsComponent from "@/components/dashboard/pages/TeacherLoadsComponent";
 import { MonitorRecordsComponent } from "@/components/dashboard/pages/MonitorRecordsComponent";
 import { AttendanceOverviewComponent } from "@/components/dashboard/pages/AttendanceOverviewComponent";
@@ -47,6 +48,7 @@ export default function Page() {
         return <ManageSubjectsComponent />;
       case "manage-class-list":
         return <ManageClassListComponent preSelectedSectionId={navigationParams.sectionId} />;
+
       case "teacher-loads":
         return <TeacherLoadsComponent />;
       case "monitor-records":
