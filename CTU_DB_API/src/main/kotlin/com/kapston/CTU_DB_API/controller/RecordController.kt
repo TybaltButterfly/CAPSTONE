@@ -66,7 +66,14 @@ class RecordController(
         @CookieValue("jwt") jwt: String
     ): ResponseEntity<QuarterPackageResponse> {
         val userId = jwtUtils.getUserIdFromToken(jwt)
+<<<<<<< Updated upstream
         val updatedPackage = recordService.approvePackage(UUID.fromString(packageId), UUID.fromString(userId))
+=======
+        val updatedPackage = recordService.approvePackage(
+            UUID.fromString(packageId),
+            UUID.fromString(userId)
+        )
+>>>>>>> Stashed changes
         return ResponseEntity.ok(updatedPackage)
     }
 
@@ -77,7 +84,15 @@ class RecordController(
         @CookieValue("jwt") jwt: String
     ): ResponseEntity<QuarterPackageResponse> {
         val userId = jwtUtils.getUserIdFromToken(jwt)
+<<<<<<< Updated upstream
         val updatedPackage = recordService.returnPackage(UUID.fromString(packageId), UUID.fromString(userId), remarks)
+=======
+        val updatedPackage = recordService.returnPackage(
+            UUID.fromString(packageId),
+            UUID.fromString(userId), 
+            remarks
+        )
+>>>>>>> Stashed changes
         return ResponseEntity.ok(updatedPackage)
     }
 
