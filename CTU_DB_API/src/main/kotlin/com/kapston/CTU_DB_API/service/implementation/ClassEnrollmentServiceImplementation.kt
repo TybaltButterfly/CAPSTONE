@@ -17,6 +17,7 @@ import com.kapston.CTU_DB_API.repository.ClassEnrollmentRepository
 import com.kapston.CTU_DB_API.repository.SectionRepository
 import com.kapston.CTU_DB_API.repository.UserRepository
 import com.kapston.CTU_DB_API.service.abstraction.ClassEnrollmentService
+import com.kapston.CTU_DB_API.service.abstraction.ProfileService
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -26,7 +27,8 @@ import java.util.UUID
 class ClassEnrollmentServiceImplementation(
     private val classEnrollmentRepository: ClassEnrollmentRepository,
     private val userRepository: UserRepository,
-    private val sectionRepository: SectionRepository
+    private val sectionRepository: SectionRepository,
+    private val profileService: ProfileService
 ) : ClassEnrollmentService {
 
     private val logger = LoggerFactory.getLogger(ClassEnrollmentServiceImplementation::class.java)
@@ -140,6 +142,23 @@ class ClassEnrollmentServiceImplementation(
 
         classEnrollmentRepository.save(enrollment)
 
+        val profile = student.profile ?: throw IllegalStateException("Student profile missing")
+        val updatedProfile = ProfileEntity(
+            id = profile.id,
+            userEntity = profile.userEntity,
+            firstName = profile.firstName,
+            lastName = profile.lastName,
+            middleName = profile.middleName,
+            gradeLevel = section.gradeLevel,
+            gender = profile.gender,
+            birthDate = profile.birthDate,
+            contactNumber = profile.contactNumber,
+            address = profile.address,
+            parentName = profile.parentName,
+            parentContact = profile.parentContact
+        )
+        profileService.saveOrUpdate(updatedProfile)
+
         logger.info("Successfully assigned student ${request.studentId} to section ${request.sectionId}")
         return "Student successfully assigned to section"
     }
@@ -165,8 +184,12 @@ class ClassEnrollmentServiceImplementation(
             throw StudentAlreadyEnrolledException("Student is already enrolled in the target section")
         }
 
-        // Remove from current section if enrolled
-        classEnrollmentRepository.deleteByStudentIdAndSectionId(request.studentId, request.newSectionId)
+        // Remove from current section if enrolled - find and delete all existing enrollments for this student
+        val existingEnrollments = classEnrollmentRepository.findByStudentId(request.studentId)
+        if (existingEnrollments.isNotEmpty()) {
+            logger.info("Removing ${existingEnrollments.size} existing enrollment(s) for student ${request.studentId}")
+            classEnrollmentRepository.deleteAll(existingEnrollments)
+        }
 
         // Create new enrollment
         val enrollment = ClassEnrollmentEntity(
@@ -177,6 +200,23 @@ class ClassEnrollmentServiceImplementation(
         )
 
         classEnrollmentRepository.save(enrollment)
+
+        val profile = student.profile ?: throw IllegalStateException("Student profile missing")
+        val updatedProfile = ProfileEntity(
+            id = profile.id,
+            userEntity = profile.userEntity,
+            firstName = profile.firstName,
+            lastName = profile.lastName,
+            middleName = profile.middleName,
+            gradeLevel = newSection.gradeLevel,
+            gender = profile.gender,
+            birthDate = profile.birthDate,
+            contactNumber = profile.contactNumber,
+            address = profile.address,
+            parentName = profile.parentName,
+            parentContact = profile.parentContact
+        )
+        profileService.saveOrUpdate(updatedProfile)
 
         logger.info("Successfully moved student ${request.studentId} to section ${request.newSectionId}")
         return "Student successfully moved to new section"

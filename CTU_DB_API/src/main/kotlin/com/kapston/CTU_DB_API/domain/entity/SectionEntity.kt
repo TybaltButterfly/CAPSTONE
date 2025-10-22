@@ -1,7 +1,7 @@
 package com.kapston.CTU_DB_API.domain.entity
 
 import com.kapston.CTU_DB_API.domain.dto.response.SectionResponse
-import com.kapston.CTU_DB_API.domain.dto.response.AdviserResponse
+import com.kapston.CTU_DB_API.domain.dto.response.ProfileResponse
 import jakarta.persistence.*
 import org.hibernate.annotations.CreationTimestamp
 import org.hibernate.annotations.OnDelete
@@ -43,12 +43,7 @@ class SectionEntity(
         name,
         gradeLevel,
         adviser = adviser?.let {
-            AdviserResponse(
-                id = it.id!!,
-                firstName = it.firstName,
-                lastName = it.lastName,
-                fullName = "${it.firstName} ${it.lastName}"
-            )
+            ProfileResponse.fromEntity(it)
         }
     )
 }

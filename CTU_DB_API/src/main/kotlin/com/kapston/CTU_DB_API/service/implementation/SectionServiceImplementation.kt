@@ -7,6 +7,7 @@ import com.kapston.CTU_DB_API.domain.dto.response.SectionResponse
 import com.kapston.CTU_DB_API.domain.dto.response.SectionDependencyResponse
 import com.kapston.CTU_DB_API.domain.dto.response.StudentInfo
 import com.kapston.CTU_DB_API.domain.dto.response.ScheduleInfo
+import com.kapston.CTU_DB_API.domain.dto.response.ProfileResponse
 import com.kapston.CTU_DB_API.domain.dto.response.AdviserResponse
 import com.kapston.CTU_DB_API.domain.entity.SectionEntity
 import com.kapston.CTU_DB_API.repository.SectionRepository
@@ -60,11 +61,18 @@ class SectionServiceImplementation(
                 name = sectionName,
                 gradeLevel = sectionGrade,
                 adviser = if (adviserId != null)
-                    AdviserResponse(
+                    ProfileResponse(
                         id = adviserId,
                         firstName = adviserFirst ?: "",
+                        middleName = null,
                         lastName = adviserLast ?: "",
-                        fullName = adviserFull ?: ""
+                        gender = null,
+                        birthDate = null,
+                        contactNumber = null,
+                        address = null,
+                        user = null,
+                        createdAt = null,
+                        updatedAt = null
                     )
                 else null
             )

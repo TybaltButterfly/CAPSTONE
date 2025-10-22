@@ -9,6 +9,7 @@ import org.hibernate.annotations.UpdateTimestamp
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.util.UUID
+import com.fasterxml.jackson.annotation.JsonBackReference
 
 @Entity
 @Table(
@@ -50,10 +51,11 @@ class ProfileEntity(
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
-    val id: UUID? = null,
+    var id: UUID? = null,
 
     @OneToOne
     @JoinColumn(name = "user_id", nullable = true)
+    @JsonBackReference
     var userEntity: UserEntity? = null,
 
     @CreationTimestamp

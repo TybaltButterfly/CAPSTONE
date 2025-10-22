@@ -1,5 +1,6 @@
 package com.kapston.CTU_DB_API.controller
 
+import com.kapston.CTU_DB_API.CustomException.ProfileNotFoundException
 import com.kapston.CTU_DB_API.domain.Enums.Role
 import com.kapston.CTU_DB_API.domain.dto.request.ProfileRequest
 import com.kapston.CTU_DB_API.domain.dto.response.ProfileResponse
@@ -43,7 +44,7 @@ class ProfileController(
         val userId = UUID.fromString(stringId)
 
         val user = userService.getUserEntity(userId)
-       val response =  profileService.getProfile(user)
+        val response = profileService.getProfile(user)
         return ResponseEntity.status(HttpStatus.OK).body(response)
     }
 
@@ -73,18 +74,34 @@ class ProfileController(
 
     @PutMapping("/{id}")
     fun update(
+        @PathVariable id: UUID,
         @Valid @RequestBody profileRequest: ProfileRequest,
         @CookieValue("jwt") jwt: String
     ): ResponseEntity<String> {
         authenticationServiceImplementation.validateAccessToken(jwt)
 
         val stringId = jwtUtils.getUserIdFromToken(jwt)
-        val userId = UUID.fromString(stringId)
+        val authenticatedUserId = UUID.fromString(stringId)
+        val authenticatedUser = userService.getUserEntity(authenticatedUserId)
 
-        val user = userService.getUserEntity(userId)
-        val profileResponse = profileService.saveOrUpdate(profileRequest.toEntity(user))
+        // Check if the authenticated user is an admin or updating their own profile
+        val targetProfile = profileService.getProfileEntityById(id)
+            ?: throw ProfileNotFoundException("Profile not found with id: $id")
 
-        return ResponseEntity.status(HttpStatus.CREATED).body(profileResponse)
+        // Allow admins to update any profile, or users to update their own profile
+        if (authenticatedUser.role != com.kapston.CTU_DB_API.domain.Enums.Role.ADMIN &&
+            targetProfile.userEntity?.id != authenticatedUserId) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body("You can only update your own profile")
+        }
+
+        // Update the profile with the target profile's user entity
+        val updatedProfileEntity = profileRequest.toEntity(targetProfile.userEntity!!)
+        updatedProfileEntity.id = id // Ensure we're updating the correct profile
+
+        val profileResponse = profileService.saveOrUpdate(updatedProfileEntity)
+
+        return ResponseEntity.status(HttpStatus.OK).body(profileResponse)
     }
 
     @DeleteMapping("/{id}")

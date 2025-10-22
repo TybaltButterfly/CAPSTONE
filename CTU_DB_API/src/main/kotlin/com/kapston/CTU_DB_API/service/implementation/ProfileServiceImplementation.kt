@@ -32,10 +32,11 @@ class ProfileServiceImplementation(
                     birthDate = profileEntity.birthDate
                     contactNumber = profileEntity.contactNumber
                     address = profileEntity.address
+                    gradeLevel = profileEntity.gradeLevel
                 }
             } ?: profileEntity
 
-            profileRepository.save(updatedProfile)
+            val savedProfile = profileRepository.save(updatedProfile)
 
             // If this is a new profile for a teacher and they provided a password, update the user's password
             if (existingProfile == null && profileEntity.userEntity?.role?.name == "TEACHER") {
@@ -43,7 +44,7 @@ class ProfileServiceImplementation(
                 // For now, we'll just save the profile and let the controller handle password updates
             }
 
-            return "Profile saved."
+            return "Profile saved with ID: ${savedProfile.id}"
         } catch (e: DataAccessException) {
             throw RuntimeException("Failed to save profile.")
         }
@@ -54,6 +55,10 @@ class ProfileServiceImplementation(
             ?: throw ProfileNotFoundException("Profile not found for user id=${userEntity.id}")
 
         return userResponse.toResponse()
+    }
+
+    override fun getProfileEntityById(profileId: UUID): ProfileEntity? {
+        return profileRepository.findById(profileId).orElse(null)
     }
 
     override fun search(role: Role?, name: String?, page: Int, size: Int): Page<ProfileEntity> {
