@@ -84,12 +84,12 @@ export interface DataManagementTableProps {
   description: string;
   data: BaseItem[];
   columns: TableColumn[];
-  formFields: FormField[];
+  formFields: FormField[] | ((isEdit: boolean, item?: BaseItem) => FormField[]);
   filterOptions?: FilterOption[];
-  onAdd?: (item: Omit<BaseItem, "id">) => void;
-  onEdit?: (id: string | number, item: Partial<BaseItem>) => void;
+  onAdd?: (item: Omit<BaseItem, "id">) => void | Promise<void>;
+  onEdit?: (id: string | number, item: Partial<BaseItem>) => void | Promise<void>;
   onDelete?: (id: string | number) => void | Promise<void>;
-  onStatusToggle?: (id: string | number) => void;
+  onStatusToggle?: (id: string | number) => void | Promise<void>;
   onRefresh?: () => void | Promise<void>;
   onChangeEmail?: (id: string | number) => void | Promise<void>;
   onResetPassword?: (id: string | number) => void | Promise<void>;
@@ -99,6 +99,7 @@ export interface DataManagementTableProps {
   onMarkInactive?: (student: BaseItem) => void;
   onViewParentContacts?: (student: BaseItem) => void;
   onViewClassList?: (section: BaseItem) => void;
+  onViewProfile?: (id: string | number) => void | Promise<void>;
   searchPlaceholder?: string;
   addButtonText?: string;
   editModalTitle?: string;
@@ -119,7 +120,21 @@ export interface DataManagementTableProps {
     markInactive?: boolean;
     viewParentContacts?: boolean;
     viewClassList?: boolean;
-  };
+    viewProfile?: boolean;
+  } | ((item: BaseItem) => {
+    edit?: boolean;
+    statusToggle?: boolean;
+    delete?: boolean;
+    changeEmail?: boolean;
+    resetPassword?: boolean;
+    resetOtp?: boolean;
+    assignStudent?: boolean;
+    moveStudent?: boolean;
+    markInactive?: boolean;
+    viewParentContacts?: boolean;
+    viewClassList?: boolean;
+    viewProfile?: boolean;
+  });
 }
 
 export function DataManagementTable({
@@ -142,6 +157,7 @@ export function DataManagementTable({
   onMarkInactive,
   onViewParentContacts,
   onViewClassList,
+  onViewProfile,
   searchPlaceholder = "Search...",
   addButtonText = "Add Item",
   editModalTitle = "Edit Item",
@@ -160,6 +176,11 @@ export function DataManagementTable({
   const [editingItem, setEditingItem] = useState<string | number | null>(null);
   const [formData, setFormData] = useState<Record<string, unknown>>({});
   const [isRefreshing, setIsRefreshing] = useState(false);
+
+  // Helper function to get form fields array
+  const getFormFields = (): FormField[] => {
+    return typeof formFields === 'function' ? formFields(isEditMode, editingItem ? items.find(item => item.id === editingItem) : undefined) : formFields;
+  };
   const [deletingItemIds, setDeletingItemIds] = useState<Set<string | number>>(
     new Set()
   );
@@ -218,7 +239,7 @@ export function DataManagementTable({
 
   const resetForm = () => {
     const initialFormData: Record<string, unknown> = {};
-    formFields.forEach((field) => {
+    getFormFields().forEach((field) => {
       initialFormData[field.key] = "";
     });
     setFormData(initialFormData);
@@ -240,14 +261,16 @@ export function DataManagementTable({
 
     try {
       if (isEditMode && editingItem !== null) {
-        // Update existing item
-        const updatedItems = items.map((item) =>
-          item.id === editingItem ? { ...item, ...formData } : item
-        );
-        setItems(updatedItems);
+        // For editing, let the parent component handle state updates
         await onEdit?.(editingItem, formData);
+          // ✅ Update local table data instantly
+        setItems((prev) =>
+          prev.map((item) =>
+            item.id === editingItem ? { ...item, ...formData } : item
+          )
+        );
       } else {
-        // Add new item
+        // Add new item - do optimistic update
         const maxId = items.length > 0 ? Math.max(...items.map((i) => {
           const id = i.id;
           return typeof id === 'number' ? id : parseInt(String(id)) || 0;
@@ -279,7 +302,7 @@ export function DataManagementTable({
           // Try to map error to specific fields
           const fieldErrors: Record<string, string> = {};
 
-          formFields.forEach((field) => {
+          getFormFields().forEach((field) => {
             if (errorMessage.toLowerCase().includes(field.key.toLowerCase())) {
               fieldErrors[field.key] = errorMessage;
             }
@@ -303,7 +326,7 @@ export function DataManagementTable({
 
   const handleAddItem = () => {
     const initialFormData: Record<string, unknown> = {};
-    formFields.forEach((field) => {
+    getFormFields().forEach((field) => {
       initialFormData[field.key] = "";
     });
     setFormData(initialFormData);
@@ -315,13 +338,30 @@ export function DataManagementTable({
   const handleEditItem = (itemId: string | number) => {
     const itemToEdit = items.find((item) => item.id === itemId);
     if (itemToEdit) {
-      const editFormData: Record<string, unknown> = {};
-      formFields.forEach((field) => {
-        editFormData[field.key] = itemToEdit[field.key] || "";
-      });
-      setFormData(editFormData);
+      // Set edit mode first
       setIsEditMode(true);
       setEditingItem(itemId);
+
+      // Calculate form data with fields for edit mode
+      const editFormData: Record<string, unknown> = {};
+      const fields = typeof formFields === 'function' ? formFields(true, itemToEdit) : formFields;
+      fields.forEach((field) => {
+        editFormData[field.key] = itemToEdit[field.key] || "";
+      });
+
+      // Special handling for section field when gradeLevel is present (for ManageUsersComponent)
+      if (editFormData["gradeLevel"] && editFormData["section"] && typeof editFormData["section"] === "string") {
+        // Extract the section name (remove any existing grade prefix)
+        const sectionName = editFormData["section"].split("-").pop() || editFormData["section"];
+        editFormData["section"] = `${editFormData["gradeLevel"]}-${sectionName}`;
+      }
+
+      // Ensure dependent fields work by setting the role in formData even if not displayed
+      if (itemToEdit.role) {
+        editFormData["role"] = itemToEdit.role;
+      }
+
+      setFormData(editFormData);
       setIsModalOpen(true);
     }
   };
@@ -431,17 +471,29 @@ export function DataManagementTable({
     }
   };
 
-  const hasActions = !!(actions.edit ||
-    actions.statusToggle ||
-    actions.delete ||
-    actions.changeEmail ||
-    actions.resetPassword ||
-    actions.resetOtp ||
-    actions.assignStudent ||
-    actions.moveStudent ||
-    actions.markInactive ||
-    actions.viewParentContacts ||
-    actions.viewClassList);
+  const getItemActions = (item: BaseItem) => {
+    if (typeof actions === 'function') {
+      return actions(item);
+    }
+    return actions;
+  };
+
+  const hasActions = !!(
+    (typeof actions === 'object' && (
+      actions.edit ||
+      actions.statusToggle ||
+      actions.delete ||
+      actions.changeEmail ||
+      actions.resetPassword ||
+      actions.resetOtp ||
+      actions.assignStudent ||
+      actions.moveStudent ||
+      actions.markInactive ||
+      actions.viewParentContacts ||
+      actions.viewClassList
+    )) ||
+    typeof actions === 'function'
+  );
 
   const renderFormField = (field: FormField, index: number) => {
     // Check if field should be shown based on dependencies
@@ -760,20 +812,20 @@ export function DataManagementTable({
                   </DialogHeader>
                   <form onSubmit={handleSubmit} className="space-y-4">
                     {/* Dynamic Form Fields */}
-                    {formFields.reduce<React.ReactNode[]>((acc, field, index) => {
+                    {getFormFields().reduce<React.ReactNode[]>((acc, field, index) => {
                       const fieldComponent = renderFormField(field, index);
                       if (!fieldComponent) return acc;
 
                       // Handle 2-column field groups
                       if (field.gridColumn === 2) {
                         const nextFieldIndex = index + 1;
-                        const nextField = formFields[nextFieldIndex];
+                        const nextField = getFormFields()[nextFieldIndex];
                         if (nextField && nextField.gridColumn === 2) {
                           const nextFieldComponent = renderFormField(
                             nextField,
                             nextFieldIndex
                           );
-                          formFields.splice(nextFieldIndex, 1);
+                          acc.splice(nextFieldIndex, 1);
                           acc.push(
                             <div
                               key={`grid-${index}`}
@@ -909,80 +961,85 @@ export function DataManagementTable({
                                   </Button>
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent align="end" className="w-48">
-                                  {actions.edit && (
+                                  {getItemActions(item).edit && (
                                     <DropdownMenuItem onClick={() => handleEditItem(item.id)}>
                                       Edit
                                     </DropdownMenuItem>
                                   )}
-                                  {actions.statusToggle && item.status && (
+                                  {getItemActions(item).statusToggle && item.status && (
                                     <DropdownMenuItem onClick={() => handleStatusToggle(item.id)}>
                                       {item.status === "active" ? "Deactivate" : "Activate"}
                                     </DropdownMenuItem>
                                   )}
-                                  {(actions.edit || actions.statusToggle) &&
-                                    (actions.delete ||
-                                      actions.changeEmail ||
-                                      actions.resetPassword ||
-                                      actions.resetOtp ||
-                                      actions.assignStudent ||
-                                      actions.moveStudent ||
-                                      actions.markInactive ||
-                                      actions.viewParentContacts) && <DropdownMenuSeparator />}
+                                  {getItemActions(item).viewProfile && (
+                                    <DropdownMenuItem onClick={() => onViewProfile?.(item.id)}>
+                                      View Profile
+                                    </DropdownMenuItem>
+                                  )}
+                                  {(getItemActions(item).edit || getItemActions(item).statusToggle || getItemActions(item).viewProfile) &&
+                                    (getItemActions(item).delete ||
+                                      getItemActions(item).changeEmail ||
+                                      getItemActions(item).resetPassword ||
+                                      getItemActions(item).resetOtp ||
+                                      getItemActions(item).assignStudent ||
+                                      getItemActions(item).moveStudent ||
+                                      getItemActions(item).markInactive ||
+                                      getItemActions(item).viewParentContacts) && <DropdownMenuSeparator />}
 
-                                  {actions.assignStudent && (
+                                  {getItemActions(item).assignStudent && (
                                     <DropdownMenuItem onClick={() => onAssignStudent?.(item)}>
                                       Assign Student
                                     </DropdownMenuItem>
                                   )}
-                                  {actions.moveStudent && (
+                                  {getItemActions(item).moveStudent && (
                                     <DropdownMenuItem onClick={() => onMoveStudent?.(item)}>
                                       Move Student
                                     </DropdownMenuItem>
                                   )}
-                                  {actions.markInactive && (
+                                  {getItemActions(item).markInactive && (
                                     <DropdownMenuItem onClick={() => onMarkInactive?.(item)}>
                                       Mark Inactive
                                     </DropdownMenuItem>
                                   )}
-                                  {actions.viewParentContacts && (
+                                  {getItemActions(item).viewParentContacts && (
                                     <DropdownMenuItem onClick={() => onViewParentContacts?.(item)}>
                                       View Parent Contacts
                                     </DropdownMenuItem>
                                   )}
-                                  {actions.viewClassList && (
+                                  {getItemActions(item).viewClassList && (
                                     <DropdownMenuItem onClick={() => onViewClassList?.(item)}>
                                       View Class List
                                     </DropdownMenuItem>
                                   )}
-                                  {(actions.assignStudent ||
-                                    actions.moveStudent ||
-                                    actions.markInactive ||
-                                    actions.viewParentContacts ||
-                                    actions.viewClassList) &&
-                                    (actions.changeEmail ||
-                                      actions.resetPassword ||
-                                      actions.resetOtp) && <DropdownMenuSeparator />}
+                                  {(getItemActions(item).assignStudent ||
+                                    getItemActions(item).moveStudent ||
+                                    getItemActions(item).markInactive ||
+                                    getItemActions(item).viewParentContacts ||
+                                    getItemActions(item).viewClassList) &&
+                                    (getItemActions(item).changeEmail ||
+                                      getItemActions(item).resetPassword ||
+                                      getItemActions(item).resetOtp) && <DropdownMenuSeparator />}
 
-                                  {actions.changeEmail && (
+                                  {getItemActions(item).changeEmail && (
                                     <DropdownMenuItem onClick={() => onChangeEmail?.(item.id)}>
                                       Change Email
                                     </DropdownMenuItem>
                                   )}
-                                  {actions.resetPassword && (
+                                  {getItemActions(item).resetPassword && (
                                     <DropdownMenuItem onClick={() => onResetPassword?.(item.id)}>
                                       Reset Password
                                     </DropdownMenuItem>
                                   )}
-                                  {actions.resetOtp && (
+                                  {getItemActions(item).resetOtp && (
                                     <DropdownMenuItem onClick={() => onResetOtp?.(item.id)}>
                                       Reset OTP
                                     </DropdownMenuItem>
                                   )}
-                                  {(actions.changeEmail ||
-                                    actions.resetPassword ||
-                                    actions.resetOtp) &&
-                                    actions.delete && <DropdownMenuSeparator />}
-                                  {actions.delete && (
+                                  {(getItemActions(item).changeEmail ||
+                                    getItemActions(item).resetPassword ||
+                                    getItemActions(item).resetOtp) &&
+                                    getItemActions(item).delete && <DropdownMenuSeparator />}
+                                  {getItemActions(item).delete && (
                                     <DropdownMenuItem
                                       variant="destructive"
                                       onClick={() => handleDeleteClick(item)}

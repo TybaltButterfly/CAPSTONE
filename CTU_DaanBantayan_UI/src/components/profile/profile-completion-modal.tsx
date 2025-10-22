@@ -44,11 +44,13 @@ export default function ProfileCompletionModal({
   const [loading, setLoading] = useState(false);
   const [formData, setFormData] = useState<CreateProfileRequest>({
     firstName: "",
+    middleName: "",
     lastName: "",
     contactNumber: "",
     address: "",
     birthDate: "",
     gender: Gender.MALE,
+    ...(user?.role === "STUDENT" && { parentGuardianName: "", parentGuardianContact: "" }),
     ...(user?.role === "TEACHER" && { password: "", confirmPassword: "" }),
   });
   const [addressComponents, setAddressComponents] = useState({
@@ -82,7 +84,7 @@ export default function ProfileCompletionModal({
     let processedValue = value;
 
     // Format contact number as user types
-    if (field === "contactNumber") {
+    if (field === "contactNumber" || field === "parentGuardianContact") {
       // Remove all non-digits
       const digitsOnly = value.replace(/\D/g, "");
 
@@ -239,6 +241,25 @@ export default function ProfileCompletionModal({
       errors.address = "Complete address is required";
     }
 
+    // Parent/Guardian validation for students
+    if (user?.role === "STUDENT") {
+      if (!formData.parentGuardianName?.trim()) {
+        errors.parentGuardianName = "Parent/Guardian name is required";
+      } else if (formData.parentGuardianName.trim().length < 2) {
+        errors.parentGuardianName = "Parent/Guardian name must be at least 2 characters";
+      }
+
+      if (!formData.parentGuardianContact?.trim()) {
+        errors.parentGuardianContact = "Parent/Guardian contact number is required";
+      } else {
+        const cleanNumber = formData.parentGuardianContact.replace(/\s/g, "");
+        if (!/^9\d{9}$/.test(cleanNumber)) {
+          errors.parentGuardianContact =
+            "Please enter a valid Philippine mobile number (9XX XXX XXXX)";
+        }
+      }
+    }
+
     // Password validation for teachers
     if (user?.role === "TEACHER") {
       if (!formData.password?.trim()) {
@@ -274,19 +295,7 @@ export default function ProfileCompletionModal({
     }
   };
 
-  // Handle skip button - allow user to continue without profile
-  const handleSkip = () => {
-    if (onClose) {
-      onClose();
-    }
 
-    // Redirect to appropriate dashboard even without profile
-    if (user?.role) {
-      const redirectPath = getRedirectPath(user.role);
-      console.log("⏭️ Profile skipped - redirecting to:", redirectPath);
-      router.push(redirectPath);
-    }
-  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -368,14 +377,7 @@ export default function ProfileCompletionModal({
                 size="lg">
                 {buttonText}
               </Button>
-              <div className="mt-3">
-                <Button
-                  variant="ghost"
-                  onClick={handleSkip}
-                  className="w-full sm:w-auto">
-                  Skip for now
-                </Button>
-              </div>
+
             </CardContent>
           </Card>
         </div>
@@ -383,7 +385,8 @@ export default function ProfileCompletionModal({
 
       {/* Profile Completion Modal */}
       {isOpen && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-2 sm:p-4">
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-2 sm:p-4"
+             onClick={user?.role === "STUDENT" ? undefined : onClose}>
           <Card className="w-full max-w-2xl max-h-[95vh] sm:max-h-[90vh] overflow-y-auto mx-2 sm:mx-4">
             <CardHeader className="pb-4">
               <CardTitle className="text-lg sm:text-xl">
@@ -396,7 +399,7 @@ export default function ProfileCompletionModal({
             </CardHeader>
             <CardContent className="px-4 sm:px-6">
               <form onSubmit={handleSubmit} className="space-y-3 sm:space-y-4">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
                   <div className="space-y-2">
                     <Label htmlFor="firstName">First Name *</Label>
                     <Input
@@ -416,6 +419,28 @@ export default function ProfileCompletionModal({
                     {validationErrors.firstName && (
                       <p className="text-sm text-red-500">
                         {validationErrors.firstName}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="middleName">Middle Name</Label>
+                    <Input
+                      id="middleName"
+                      type="text"
+                      value={formData.middleName}
+                      onChange={(e) =>
+                        handleInputChange("middleName", e.target.value)
+                      }
+                      placeholder="Enter your middle name"
+                      disabled={loading}
+                      className={`text-sm sm:text-base ${
+                        validationErrors.middleName ? "border-red-500" : ""
+                      }`}
+                    />
+                    {validationErrors.middleName && (
+                      <p className="text-sm text-red-500">
+                        {validationErrors.middleName}
                       </p>
                     )}
                   </div>
@@ -617,11 +642,77 @@ export default function ProfileCompletionModal({
                       <SelectContent>
                         <SelectItem value={Gender.MALE}>Male</SelectItem>
                         <SelectItem value={Gender.FEMALE}>Female</SelectItem>
-                        <SelectItem value={Gender.OTHER}>Other</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
                 </div>
+
+                {/* Parent/Guardian fields for students only */}
+                {user?.role === "STUDENT" && (
+                  <div className="space-y-4">
+                    <div className="border-t pt-4">
+                      <Label className="text-base font-medium text-green-700">
+                        Parent/Guardian Information
+                      </Label>
+                      <p className="text-sm text-muted-foreground mb-3">
+                        Please provide your parent or guardian's contact information for emergency purposes.
+                      </p>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+                        <div className="space-y-2">
+                          <Label htmlFor="parentGuardianName">Parent/Guardian Name *</Label>
+                          <Input
+                            id="parentGuardianName"
+                            type="text"
+                            value={formData.parentGuardianName || ""}
+                            onChange={(e) =>
+                              handleInputChange("parentGuardianName", e.target.value)
+                            }
+                            placeholder="Enter parent/guardian name"
+                            required={user?.role === "STUDENT"}
+                            disabled={loading}
+                            className={`text-sm sm:text-base ${
+                              validationErrors.parentGuardianName ? "border-red-500" : ""
+                            }`}
+                          />
+                          {validationErrors.parentGuardianName && (
+                            <p className="text-sm text-red-500">
+                              {validationErrors.parentGuardianName}
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="space-y-2">
+                          <Label htmlFor="parentGuardianContact">Parent/Guardian Contact *</Label>
+                          <div className="relative">
+                            <span className="absolute left-3 top-1/2 transform -translate-y-1/2 text-sm text-muted-foreground">
+                              +63
+                            </span>
+                            <Input
+                              id="parentGuardianContact"
+                              type="tel"
+                              value={formData.parentGuardianContact || ""}
+                              onChange={(e) =>
+                                handleInputChange("parentGuardianContact", e.target.value)
+                              }
+                              placeholder="9XX XXX XXXX"
+                              required={user?.role === "STUDENT"}
+                              disabled={loading}
+                              className={`text-sm sm:text-base pl-12 ${
+                                validationErrors.parentGuardianContact ? "border-red-500" : ""
+                              }`}
+                            />
+                          </div>
+                          {validationErrors.parentGuardianContact && (
+                            <p className="text-sm text-red-500">
+                              {validationErrors.parentGuardianContact}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
 
                 {/* Password fields for teachers only */}
                 {user?.role === "TEACHER" && (

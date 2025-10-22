@@ -53,22 +53,22 @@ export function NavUser({
   asHeader?: boolean;
 }) {
   const { isMobile } = useSidebar();
-  const { logout, profile, refreshProfile } = useAuth();
+  const { logout, profile: authProfile, refreshProfile } = useAuth();
   const router = useRouter();
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
   const [profileFormData, setProfileFormData] = useState({
-    firstName: profile?.firstName || "",
-    middleName: profile?.middleName || "",
-    lastName: profile?.lastName || "",
-    gender: (profile?.gender as Gender) || Gender.OTHER,
-    birthDate: profile?.birthDate || "",
-    contactNumber: profile?.contactNumber
-      ? profile.contactNumber
+    firstName: authProfile?.firstName || "",
+    middleName: authProfile?.middleName || "",
+    lastName: authProfile?.lastName || "",
+    gender: (authProfile?.gender as Gender) || Gender.MALE,
+    birthDate: authProfile?.birthDate || "",
+    contactNumber: authProfile?.contactNumber
+      ? authProfile.contactNumber
           .replace(/^\+63/, "")
           .replace(/\s/g, "")
           .replace(/(\d{3})(\d{3})(\d{4})/, "$1 $2 $3")
       : "",
-    address: profile?.address || "",
+    address: authProfile?.address || "",
   });
   const [isSaving, setIsSaving] = useState(false);
   const [isLoadingProfile, setIsLoadingProfile] = useState(false);
@@ -166,7 +166,7 @@ export function NavUser({
         firstName: freshProfile?.firstName || "",
         middleName: freshProfile?.middleName || "",
         lastName: freshProfile?.lastName || "",
-        gender: (freshProfile?.gender as Gender) || Gender.OTHER,
+        gender: (freshProfile?.gender as Gender) || Gender.MALE,
         birthDate: freshProfile?.birthDate || "",
         contactNumber: freshProfile?.contactNumber
           ? freshProfile.contactNumber
@@ -180,18 +180,18 @@ export function NavUser({
       console.error("Failed to fetch profile data:", error);
       // Fallback to cached profile data if API call fails
       setProfileFormData({
-        firstName: profile?.firstName || "",
-        middleName: profile?.middleName || "",
-        lastName: profile?.lastName || "",
-        gender: (profile?.gender as Gender) || Gender.OTHER,
-        birthDate: profile?.birthDate || "",
-        contactNumber: profile?.contactNumber
-          ? profile.contactNumber
+        firstName: authProfile?.firstName || "",
+        middleName: authProfile?.middleName || "",
+        lastName: authProfile?.lastName || "",
+        gender: (authProfile?.gender as Gender) || Gender.MALE,
+        birthDate: authProfile?.birthDate || "",
+        contactNumber: authProfile?.contactNumber
+          ? authProfile.contactNumber
               .replace(/^\+63/, "")
               .replace(/\s/g, "")
               .replace(/(\d{3})(\d{3})(\d{4})/, "$1 $2 $3")
           : "",
-        address: profile?.address || "",
+        address: authProfile?.address || "",
       });
     } finally {
       setIsLoadingProfile(false);
@@ -200,7 +200,7 @@ export function NavUser({
     }
 
     setIsProfileModalOpen(true);
-  }, [profile]);
+  }, [authProfile]);
   const handleProfileSave = useCallback(async () => {
     // Validate form before saving
     if (!validateForm()) {
@@ -208,7 +208,7 @@ export function NavUser({
       return;
     }
 
-    if (!profile?.id) {
+    if (!authProfile?.id) {
       toast.error("No profile ID found");
       return;
     }
@@ -217,7 +217,7 @@ export function NavUser({
       setIsSaving(true);
 
       const updateData = {
-        id: profile.id,
+        id: authProfile.id,
         ...profileFormData,
         // Ensure contact number is saved with +63 prefix
         contactNumber: profileFormData.contactNumber.startsWith("+63")
@@ -225,14 +225,14 @@ export function NavUser({
           : `+63${profileFormData.contactNumber.replace(/\s/g, "")}`,
       };
 
-      await profilesService.updateProfile(profile.id, updateData);
+      await profilesService.updateProfile(authProfile.id, updateData);
       console.log("Profile updated successfully");
 
       // Dispatch custom event for real-time updates
       window.dispatchEvent(
         new CustomEvent("profileUpdated", {
           detail: {
-            profileId: profile.id,
+            profileId: authProfile.id,
             updatedData: updateData,
             timestamp: new Date().toISOString(),
           },
@@ -253,7 +253,7 @@ export function NavUser({
     } finally {
       setIsSaving(false);
     }
-  }, [profileFormData, profile, refreshProfile, validateForm]);
+  }, [profileFormData, authProfile, refreshProfile, validateForm]);
 
   const handleInputChange = useCallback(
     (field: string, value: string) => {
@@ -306,8 +306,8 @@ export function NavUser({
 
   // Generate user initials from profile
   const getUserInitials = useCallback(() => {
-    if (profile?.firstName && profile?.lastName) {
-      return `${profile.firstName.charAt(0).toUpperCase()}${profile.lastName
+    if (authProfile?.firstName && authProfile?.lastName) {
+      return `${authProfile.firstName.charAt(0).toUpperCase()}${authProfile.lastName
         .charAt(0)
         .toUpperCase()}`;
     }
@@ -322,7 +322,16 @@ export function NavUser({
       return user.email.charAt(0).toUpperCase();
     }
     return "U"; // Ultimate fallback
-  }, [profile, user]);
+  }, [authProfile, user]);
+
+  // Generate full user name from profile
+  const getUserFullName = useCallback(() => {
+    if (authProfile?.firstName && authProfile?.lastName) {
+      return `${authProfile.firstName} ${authProfile.lastName}`.trim();
+    }
+    // Fallback to user prop name if no profile
+    return user?.name || '';
+  }, [authProfile, user]);
 
   if (asHeader) {
     return (
@@ -350,21 +359,21 @@ export function NavUser({
             side={isMobile ? "bottom" : "bottom"}
             align="end"
             sideOffset={4}>
-            <DropdownMenuLabel className="p-0 font-normal">
-              <div className="flex items-center gap-2 px-1 py-1.5 text-left text-sm">
-                <Avatar className="h-8 w-8 rounded-lg">
-                  <AvatarFallback className="rounded-lg">
-                    {getUserInitials()}
-                  </AvatarFallback>
-                </Avatar>
-                <div className="grid flex-1 text-left text-sm leading-tight">
-                  <span className="truncate font-medium">{user.name}</span>
-                  <span className="text-muted-foreground truncate text-xs">
-                    {user.email}
-                  </span>
+              <DropdownMenuLabel className="p-0 font-normal">
+                <div className="flex items-center gap-2 px-1 py-1.5 text-left text-sm">
+                  <Avatar className="h-8 w-8 rounded-lg">
+                    <AvatarFallback className="rounded-lg">
+                      {getUserInitials()}
+                    </AvatarFallback>
+                  </Avatar>
+                  <div className="grid flex-1 text-left text-sm leading-tight">
+                    <span className="truncate font-medium">{getUserFullName()}</span>
+                    <span className="text-muted-foreground truncate text-xs">
+                      {user.email}
+                    </span>
+                  </div>
                 </div>
-              </div>
-            </DropdownMenuLabel>
+              </DropdownMenuLabel>
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
               <DropdownMenuItem
@@ -484,7 +493,6 @@ export function NavUser({
                         className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50">
                         <option value={Gender.MALE}>Male</option>
                         <option value={Gender.FEMALE}>Female</option>
-                        <option value={Gender.OTHER}>Other</option>
                       </select>
                     </div>
                   </div>
@@ -567,7 +575,7 @@ export function NavUser({
                   </AvatarFallback>
                 </Avatar>
                 <div className="grid flex-1 text-left text-sm leading-tight">
-                  <span className="truncate font-medium">{user.name}</span>
+                  <span className="truncate font-medium">{getUserFullName()}</span>
                   <span className="text-muted-foreground truncate text-xs">
                     {user.email}
                   </span>
@@ -587,12 +595,12 @@ export function NavUser({
                       {getUserInitials()}
                     </AvatarFallback>
                   </Avatar>
-                  <div className="grid flex-1 text-left text-sm leading-tight">
-                    <span className="truncate font-medium">{user.name}</span>
-                    <span className="text-muted-foreground truncate text-xs">
-                      {user.email}
-                    </span>
-                  </div>
+                <div className="grid flex-1 text-left text-sm leading-tight">
+                  <span className="truncate font-medium">{getUserFullName()}</span>
+                  <span className="text-muted-foreground truncate text-xs">
+                    {user.email}
+                  </span>
+                </div>
                 </div>
               </DropdownMenuLabel>
               <DropdownMenuSeparator />
@@ -713,17 +721,16 @@ export function NavUser({
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="gender">Gender</Label>
-                    <select
-                      id="gender"
-                      value={profileFormData.gender}
-                      onChange={(e) =>
-                        handleInputChange("gender", e.target.value)
-                      }
-                      className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50">
-                      <option value={Gender.MALE}>Male</option>
-                      <option value={Gender.FEMALE}>Female</option>
-                      <option value={Gender.OTHER}>Other</option>
-                    </select>
+                      <select
+                        id="gender"
+                        value={profileFormData.gender}
+                        onChange={(e) =>
+                          handleInputChange("gender", e.target.value)
+                        }
+                        className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50">
+                        <option value={Gender.MALE}>Male</option>
+                        <option value={Gender.FEMALE}>Female</option>
+                      </select>
                   </div>
                 </div>
                 <div className="space-y-2">

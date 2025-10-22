@@ -90,10 +90,11 @@ export function ManageClassListComponent({ preSelectedSectionId }: ManageClassLi
   const [enrolledStudents, setEnrolledStudents] = useState<Student[]>([]);
   const [unassignedStudents, setUnassignedStudents] = useState<Student[]>([]);
   const [allStudents, setAllStudents] = useState<Student[]>([]);
-  const [sections, setSections] = useState<Array<{ id: string; name: string; gradeLevel: string }>>([]);
+  const [sections, setSections] = useState<Array<{ id: string; name: string; gradeLevel: string; studentCount?: number }>>([]);
   const [selectedSection, setSelectedSection] = useState<string>(preSelectedSectionId || '');
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [sectionsLoading, setSectionsLoading] = useState(false);
 
   // Modal states
   const [assignModalOpen, setAssignModalOpen] = useState(false);
@@ -111,14 +112,8 @@ export function ManageClassListComponent({ preSelectedSectionId }: ManageClassLi
       setIsLoading(true);
       setError(null);
 
-      // Load sections
-      const sectionsResponse = await sectionsService.getAllSections();
-      const sectionsArray = Array.isArray(sectionsResponse) ? sectionsResponse : [];
-      setSections(sectionsArray.map(s => ({
-        id: s.id,
-        name: s.name,
-        gradeLevel: s.gradeLevel
-      })));
+      // Load sections with student counts
+      await loadSectionsWithCounts();
 
       // Load students based on active tab
       if (activeTab === 'enrolled' && selectedSection) {
@@ -137,6 +132,44 @@ export function ManageClassListComponent({ preSelectedSectionId }: ManageClassLi
       console.error("Failed to load enrollment data:", err);
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const loadSectionsWithCounts = async () => {
+    try {
+      setSectionsLoading(true);
+      const sectionsResponse = await sectionsService.getAllSections();
+      const sectionsArray = Array.isArray(sectionsResponse) ? sectionsResponse : [];
+
+      // Load student counts for each section
+      const sectionsWithCounts = await Promise.all(
+        sectionsArray.map(async (section) => {
+          try {
+            const enrolledStudents = await enrollmentService.getEnrolledStudents(section.id);
+            return {
+              id: section.id,
+              name: section.name,
+              gradeLevel: section.gradeLevel,
+              studentCount: enrolledStudents.length
+            };
+          } catch (err) {
+            console.warn(`Failed to load count for section ${section.id}:`, err);
+            return {
+              id: section.id,
+              name: section.name,
+              gradeLevel: section.gradeLevel,
+              studentCount: 0
+            };
+          }
+        })
+      );
+
+      setSections(sectionsWithCounts);
+    } catch (err) {
+      console.error("Failed to load sections:", err);
+      // Don't set error state for sections loading failure as it's not critical
+    } finally {
+      setSectionsLoading(false);
     }
   };
 
@@ -331,7 +364,7 @@ export function ManageClassListComponent({ preSelectedSectionId }: ManageClassLi
               <SelectContent>
                 {sections.map((section) => (
                   <SelectItem key={section.id} value={section.id}>
-                    {section.name} (Grade {section.gradeLevel})
+                    {section.name} (Grade {section.gradeLevel}) {section.studentCount !== undefined ? `(${section.studentCount} students)` : ''}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -403,7 +436,7 @@ export function ManageClassListComponent({ preSelectedSectionId }: ManageClassLi
                 <SelectContent>
                   {sections.map((section) => (
                     <SelectItem key={section.id} value={section.id}>
-                      {section.name} (Grade {section.gradeLevel})
+                      {section.name} (Grade {section.gradeLevel}) {section.studentCount !== undefined ? `(${section.studentCount} students)` : ''}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -444,7 +477,7 @@ export function ManageClassListComponent({ preSelectedSectionId }: ManageClassLi
                     .filter(section => section.id !== selectedStudent?.currentSectionId)
                     .map((section) => (
                       <SelectItem key={section.id} value={section.id}>
-                        {section.name} (Grade {section.gradeLevel})
+                        {section.name} (Grade {section.gradeLevel}) {section.studentCount !== undefined ? `(${section.studentCount} students)` : ''}
                       </SelectItem>
                     ))}
                 </SelectContent>

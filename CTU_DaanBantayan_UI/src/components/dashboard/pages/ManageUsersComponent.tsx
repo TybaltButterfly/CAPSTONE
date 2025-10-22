@@ -9,9 +9,10 @@ import {
   BaseItem,
 } from "../DataManagementTable";
 import { usersService } from "@/services/users.service";
+import { studentsService } from "@/services/students.service";
 import { sectionsService } from "@/services/sections.service";
 import { enrollmentService } from "@/services/enrollment.service";
-import { Profile, Section } from "@/types/api";
+import { Profile, Section, SystemUser } from "@/types/api";
 import { Role } from "@/types/auth";
 import { Gender } from "@/types/api";
 import { TableLoading } from "@/components/utils";
@@ -28,6 +29,9 @@ interface User extends BaseItem {
   name: string;
   email: string;
   role: string;
+  gradeLevel?: string;
+  section?: string;
+  profileStatus?: string; // Profile completion status
   uuid?: string; // User UUID for API calls
   profileId?: string; // Profile UUID for reference
 }
@@ -40,49 +44,62 @@ const userColumns: TableColumn[] = [
   { key: "name", label: "Name", searchable: true },
   { key: "email", label: "Email", searchable: true },
   { key: "role", label: "Role" },
+  { key: "section", label: "Grade & Section" },
+  { key: "profileStatus", label: "Profile Status" },
   { key: "status", label: "Status" },
 ];
 
-// Form fields configuration - Simple 3-field setup as originally specified
-const userFormFields: FormField[] = [
-  {
-    key: "email",
-    label: "Email",
-    type: "email",
-    required: true,
-  },
-  {
-    key: "role",
-    label: "Role",
-    type: "select",
-    required: true,
-    options: roles,
-  },
-  {
-    key: "gradeLevel",
-    label: "Grade Level",
-    type: "select",
-    required: true,
-    options: ["7", "8", "9", "10", "11", "12"],
-    dependsOn: "role",
-    dependsOnValue: "STUDENT",
-  },
+// Form fields configuration
+const getUserFormFields = (sections: Section[], isEdit: boolean = false, item?: BaseItem): FormField[] => {
+  const fields: FormField[] = [
+    {
+      key: "name",
+      label: "Name",
+      type: "text",
+      required: true,
+    },
+    {
+      key: "email",
+      label: "Email",
+      type: "email",
+      required: true,
+    },
+  ];
+
+  // Only include role field when adding a new user, not when editing
+  if (!isEdit) {
+    fields.push({
+      key: "role",
+      label: "Role",
+      type: "select",
+      required: true,
+      options: roles,
+    });
+  }
+
+  // Section field only for students (grade level is derived from section)
+  const isStudent = !isEdit || (isEdit && item && (item as User).role === "STUDENT");
+  if (isStudent) {
+    fields.push({
+      key: "section",
+      label: "Section",
+      type: "select",
+      required: true,
+      options: sections.map(section => `${section.gradeLevel}-${section.name}`), // Display as "Grade-Section"
+    });
+  }
+
+  return fields;
+};
+
+// Filter options configuration - Dynamic based on loaded sections
+const getUserFilterOptions = (sections: Section[]): FilterOption[] => [
+  { key: "role", label: "Roles", options: roles },
   {
     key: "section",
     label: "Section",
-    type: "select",
-    required: true,
-    options: [], // Will be populated dynamically
-    dependsOn: "role",
-    dependsOnValue: "STUDENT",
+    options: sections.map(section => `${section.gradeLevel}-${section.name}`)
   },
-];
-
-// Filter options configuration
-const userFilterOptions: FilterOption[] = [
-  { key: "role", label: "Roles", options: roles },
-  { key: "grade", label: "Grade", options: ["7", "8", "9", "10", "11", "12"] },
-  { key: "section", label: "Section", options: ["A", "B", "C", "D", "E", "F", "G", "H"] },
 ];
 
 // Badge color function
@@ -121,6 +138,7 @@ export function ManageUsersComponent() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const { refreshProfile } = useAuth();
   const [currentAction, setCurrentAction] = useState<UserAction | null>(null);
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
@@ -132,19 +150,24 @@ export function ManageUsersComponent() {
 
   // Load users and sections on component mount
   useEffect(() => {
-    loadUsers();
-    loadSections();
+    const initialize = async () => {
+      await loadSections();
+      loadUsers();
+    };
+    initialize();
   }, []);
 
-  const loadSections = async () => {
+  const loadSections = async (): Promise<Section[]> => {
     try {
       console.log("🔄 Loading sections for student enrollment...");
       const sectionsData = await sectionsService.getAllSections();
       setSections(sectionsData);
       console.log("✅ Sections loaded:", sectionsData.length);
+      return sectionsData;
     } catch (err) {
       console.error("❌ Failed to load sections:", err);
       // Don't set error state for sections loading failure as it's not critical
+      return [];
     }
   };
 
@@ -171,14 +194,14 @@ export function ManageUsersComponent() {
     };
   }, []);
 
-  const loadUsers = async (skipLoadingState = false) => {
+  const loadUsers = async (skipLoadingState = false, sectionsOverride?: Section[]) => {
     try {
       if (!skipLoadingState) {
         setLoading(true);
       }
       setError(null);
 
-      console.log("🔄 Loading users from /api/users...");
+      console.log("🔄 Loading users from /api/users/system-users...");
 
       // Use the users endpoint which returns system users with profile data
       const response = await usersService.getAllSystemUsers({ size: 1000 });
@@ -195,40 +218,68 @@ export function ManageUsersComponent() {
 
       console.log("📊 Number of users found:", response.content.length);
 
-      // Transform system users to UI format - users with nested profile data
-      const transformedUsers: User[] = response.content.map(
-        (user: any, index: number) => {
-          const hasCompleteProfile = user.profile?.firstName && user.profile?.lastName;
-          const displayName = hasCompleteProfile
-            ? `${user.profile?.firstName} ${user.profile?.lastName}`
-            : user.email || "No Name";
+      // Use provided sections or fall back to state
+      const sectionsToUse = sectionsOverride || sections;
 
-          console.log(`📊 Processing user:`, {
-            userId: user.id,
-            userEmail: user.email,
-            userRole: user.role,
-            profileId: user.profile?.id,
-            hasCompleteProfile: hasCompleteProfile,
-            displayName: displayName,
-            assignedTableId: index + 1,
-          });
+const transformedUsers: User[] = response.content.map((user: SystemUser, index: number) => {
+  // Check if the user has a profile
+  const hasProfile = !!user.profile;
+  const hasCompleteProfile =
+    hasProfile &&
+    user.profile?.firstName &&
+    user.profile?.lastName;
 
-          return {
-            id: index + 1, // Use sequential IDs starting from 1
-            uuid: user.id, // User UUID for API calls
-            profileId: user.profile?.id, // Keep profile ID for reference
-            name: displayName,
-            email: user.email || "",
-            role: user.role || "",
-            status: user.isActive ? "active" : "inactive",
-          };
-        }
-      );
+  // Display name: prefer profile name, fallback to email
+  const displayName = hasCompleteProfile
+    ? `${user.profile!.firstName} ${user.profile!.lastName}`
+    : user.email || "No Name";
 
-      console.log("📊 Final transformed users:", transformedUsers);
-      console.log("📊 Total users in table:", transformedUsers.length);
+  // --- Only for students: get grade and section ---
+  let gradeLevel = "";
+  let section = "";
 
-      setUsers(transformedUsers);
+  if (user.role === "STUDENT") {
+    // Prefer top-level fields from API
+    if (user.gradeLevel) {
+      gradeLevel = user.gradeLevel;
+      section = user.sectionName ? `${user.gradeLevel}-${user.sectionName}` : gradeLevel;
+    } else if (user.enrollments?.[0]?.section) {
+      const sec = user.enrollments[0].section;
+      gradeLevel = sec.gradeLevel;
+      section = `${sec.gradeLevel}-${sec.name}`;
+    } else {
+      gradeLevel = "N/A";
+      section = "N/A";
+    }
+  }
+
+  // Determine status
+  const status =
+    user.status === "ACTIVE"
+      ? "active"
+      : user.status === "PENDING_PROFILE"
+      ? "pending_profile"
+      : "inactive";
+
+  // Determine profile completeness
+  const profileStatus = hasCompleteProfile ? "Complete" : "Incomplete";
+
+  return {
+    id: index + 1, // sequential ID for table
+    uuid: user.id,
+    profileId: user.profile?.id,
+    name: displayName,
+    email: user.email || "",
+    role: (user.role || "").toUpperCase(),
+    gradeLevel: gradeLevel,
+    section: section,
+    profileStatus: profileStatus,
+    status: status,
+  };
+});
+
+setUsers(transformedUsers);
+
     } catch (err) {
       console.error("❌ Failed to load users - full error:", err);
       const errorMessage =
@@ -254,41 +305,47 @@ export function ManageUsersComponent() {
         throw new Error(authError);
       }
 
-      // Create user account only with default password
-      const newUser = await usersService.createUser({
-        email: user.email as string,
-        password: "admin123", // Default password as specified
-        role: user.role as Role,
-      });
+      // Use dedicated student service for student creation
+      if (user.role === "STUDENT") {
+        console.log("🎓 Creating student with enrollment using dedicated service");
 
-      console.log("✅ User account created successfully:", newUser);
-
-      // If the user is a student, enroll them in the specified section
-      if (user.role === "STUDENT" && user.section) {
-        console.log("📚 Enrolling student in section:", {
-          studentId: newUser,
-          sectionId: user.section,
+        // Validate student data
+        const validation = studentsService.validateStudentData({
+          email: user.email as string,
+          gradeLevel: user.gradeLevel as string,
+          section: user.section as string,
         });
 
-        try {
-          await enrollmentService.assignStudentToSection({
-            studentId: newUser,
-            sectionId: user.section as string,
-          });
-          console.log("✅ Student enrolled successfully");
-        } catch (enrollmentErr) {
-          console.error("❌ Failed to enroll student:", enrollmentErr);
-          // Don't throw here - user account was created successfully
-          setError("User created but enrollment failed. Please enroll manually.");
+        if (!validation.isValid) {
+          setError(`Invalid student data: ${validation.errors.join(", ")}`);
+          throw new Error(`Invalid student data: ${validation.errors.join(", ")}`);
         }
+
+        // Create student with enrollment using dedicated service
+        const newStudentId = await studentsService.createStudent({
+          email: user.email as string,
+          name: user.name as string,
+          gradeLevel: user.gradeLevel as string,
+          section: user.section as string,
+        });
+
+        console.log("✅ Student created and enrolled successfully:", newStudentId);
+        setSuccess(`Student ${user.email} has been successfully added and enrolled in ${user.section}.`);
+      } else {
+        // Create non-student user using existing service
+        const newUser = await usersService.createUser({
+          email: user.email as string,
+          password: "admin123", // Default password as specified
+          role: user.role as Role,
+        });
+
+        console.log("✅ User account created successfully:", newUser);
+        setSuccess(`User ${user.email} has been successfully added to the system.`);
       }
 
       console.log(
         "ℹ️ Note: Profile will be created when user logs in for the first time"
       );
-
-      // Set success message
-      setSuccess(`User ${user.email} has been successfully added to the system.`);
 
       // Reload users to get the updated list
       console.log("🔄 Reloading users list after creation...");
@@ -302,7 +359,7 @@ export function ManageUsersComponent() {
     }
   };
 
-  const handleEditUser = async (id: number, userData: Partial<User>) => {
+  const handleEditUser = async (id: string | number, userData: Partial<User>): Promise<void> => {
     try {
       setError(null);
 
@@ -317,6 +374,7 @@ export function ManageUsersComponent() {
         profileId: user.profileId,
         userName: user.name,
         userEmail: user.email,
+        currentRole: user.role,
       });
 
       // Extract first and last name from the full name
@@ -327,8 +385,8 @@ export function ManageUsersComponent() {
       const lastName = nameParts.slice(1).join(" ") || "";
 
       console.log("📝 Preparing user update data:", {
-        userUuid: user.uuid, // This is sent as query param to PUT /api/users
-        profileId: user.profileId, // Profile ID for reference
+        userUuid: user.uuid,
+        profileId: user.profileId,
         firstName,
         lastName,
         userData,
@@ -338,51 +396,149 @@ export function ManageUsersComponent() {
         throw new Error("User UUID is required for editing");
       }
 
-      // Update user profile - use user UUID for PUT /api/users
-      const updateResult = await usersService.updateUser(
-        user.uuid,
-        {
-          firstName: firstName,
-          middleName: "",
-          lastName: lastName,
-          gender: Gender.OTHER,
-          birthDate: new Date().toISOString().split("T")[0],
-          contactNumber: "",
-          address: "",
-        }
-      );
-
-      console.log("✅ User update result:", updateResult);
-
-      // If backend returns updated user data, we could use it here
-      if (updateResult.updatedUser) {
-        console.log(
-          "📊 Backend returned updated user data:",
-          updateResult.updatedUser
-        );
-      }
-
-      console.log("✅ User updated successfully:", id, userData);
-
-      // Reload users to get the updated list
-      console.log("🔄 Reloading users after update...");
-      await loadUsers();
-      console.log("✅ Users reloaded successfully after update");
-
-      // Verify the update by checking the reloaded data
-      const updatedUser = users.find((u) => u.id === id);
-      if (updatedUser) {
-        console.log("👤 Updated user data after reload:", {
-          tableId: updatedUser.id,
-          userUuid: updatedUser.uuid,
-          profileId: updatedUser.profileId,
-          name: updatedUser.name,
-          email: updatedUser.email,
-          role: updatedUser.role,
+      // Handle student updates (both section and name changes)
+      if (user.role === "STUDENT") {
+        console.log("📚 Student update detected:", {
+          currentSection: user.section,
+          newSection: userData.section,
+          nameChanged: userData.name && userData.name !== user.name,
         });
+
+        // Handle section update if provided
+        if (userData.section) {
+          // Find the target section
+          const targetSection = sections.find(section =>
+            `${section.gradeLevel}-${section.name}` === userData.section
+          );
+
+          if (!targetSection) {
+            throw new Error(`Section '${userData.section}' not found. Please select a valid section.`);
+          }
+
+          console.log("🎯 Target section found:", {
+            sectionId: targetSection.id,
+            sectionName: targetSection.name,
+            gradeLevel: targetSection.gradeLevel,
+          });
+
+          // Update enrollment via student service
+          await studentsService.updateStudentEnrollment(user.uuid, {
+            sectionId: targetSection.id,
+          });
+          console.log("✅ Student section updated successfully");
+        }
+
+        // Handle name update if provided (always update profile for name changes)
+        if (userData.name && userData.name !== user.name) {
+          console.log("📝 Student name update detected:", {
+            currentName: user.name,
+            newName: userData.name,
+          });
+
+          // Extract first and last name from the full name
+          const nameParts = userData.name.split(" ");
+          const firstName = nameParts[0] || "";
+          const lastName = nameParts.slice(1).join(" ") || "";
+
+          try {
+            if (!user.profileId) {
+              throw new Error("Profile ID is required for updating student profile");
+            }
+            await usersService.updateUser(
+              user.profileId,
+              {
+                firstName: firstName,
+                middleName: "",
+                lastName: lastName,
+                gender: Gender.MALE,
+                birthDate: new Date().toISOString().split("T")[0],
+                contactNumber: "",
+                address: "",
+              }
+            );
+            console.log("✅ Student profile updated successfully");
+          } catch (profileErr) {
+            console.error("❌ Failed to update student profile:", profileErr);
+            throw new Error("Failed to update student profile. Please try again.");
+          }
+        }
+
+        // **Optimistic UI update** - immediately reflect changes in table
+        setUsers(prev =>
+          prev.map(u =>
+            u.id === id
+              ? {
+                  ...u,
+                  ...(userData.section && {
+                    gradeLevel: sections.find(s => `${s.gradeLevel}-${s.name}` === userData.section)?.gradeLevel.toString(),
+                    section: userData.section,
+                  }),
+                  ...(userData.name && { name: userData.name }),
+                }
+              : u
+          )
+        );
+
+        setSuccess("Student updated successfully.");
+        console.log("✅ Local state updated without full reload");
+
+        // Refresh auth context if the current user was updated
+        if (authState.user?.id === user.uuid) {
+          console.log("🔄 Refreshing auth context for current user");
+          await refreshProfile();
+        }
       } else {
-        console.log("❌ Updated user not found in reloaded data!");
+        // Handle non-student updates (name, email changes)
+        let updateResult = null;
+        try {
+          if (!user.profileId) {
+            throw new Error("Profile ID is required for updating user profile");
+          }
+          updateResult = await usersService.updateUser(
+            user.profileId,
+            {
+              firstName: firstName,
+              middleName: "",
+              lastName: lastName,
+              gender: Gender.MALE,
+              birthDate: new Date().toISOString().split("T")[0],
+              contactNumber: "",
+              address: "",
+            }
+          );
+          console.log("✅ User profile update result:", updateResult);
+        } catch (profileErr) {
+          console.error("❌ Failed to update user profile:", profileErr);
+          throw new Error("Failed to update user profile. Please try again.");
+        }
+
+        // Handle email updates for non-students
+        if (userData.email && userData.email !== user.email) {
+          console.log("📧 Updating user email:", {
+            userUuid: user.uuid,
+            currentEmail: user.email,
+            newEmail: userData.email,
+          });
+
+          try {
+            await usersService.updateUserEntity(user.uuid, {
+              email: userData.email,
+            });
+            console.log("✅ User email updated successfully");
+          } catch (emailErr) {
+            console.error("❌ Failed to update user email:", emailErr);
+            throw new Error("Failed to update user email. Please try again.");
+          }
+        }
+
+        setSuccess("User updated successfully.");
+
+        // Reload users to ensure all data is synchronized for non-student updates
+        console.log("🔄 Reloading users after non-student update...");
+        await loadUsers();
       }
+
+      console.log("✅ User update completed successfully");
     } catch (err) {
       const errorMessage =
         err instanceof Error ? err.message : "Failed to edit user";
@@ -392,16 +548,22 @@ export function ManageUsersComponent() {
     }
   };
 
-  const handleDeleteUser = async (id: number) => {
-    const user = users.find((u) => u.id === id);
+  const handleDeleteUser = async (id: string | number) => {
+    const user = users.find(u => u.id === id);
     if (!user) return;
 
-    // Check if user is an adviser
-    const adviserSections = sections.filter(section => section.adviser?.id === user.profileId);
+    // Check if this user is an adviser in any section
+    const adviserSections = sections.filter(
+      section => section.adviser?.id === user.profileId
+    );
+
     if (adviserSections.length > 0) {
+      // Open special adviser deletion dialog
       setUserToDelete(user);
       setAdviserDeleteDialogOpen(true);
+      console.log("⚠️ User is an adviser for sections:", adviserSections.map(s => s.name));
     } else {
+      // Normal deletion flow
       setUserToDelete(user);
       setDeleteDialogOpen(true);
     }
@@ -425,38 +587,38 @@ export function ManageUsersComponent() {
       if (!userToDelete.uuid) {
         throw new Error("User UUID is required for deletion");
       }
+
+      // Call API to delete user
       await usersService.deleteUser(userToDelete.uuid);
 
-      console.log("User deleted successfully:", userToDelete.id);
+      console.log("✅ User deleted successfully:", userToDelete.id);
 
-      // Set success message
+      // Success message
       setSuccess("User deleted successfully. All associated records have been preserved.");
 
       // Refresh the users list
       await loadUsers();
 
-      // Close the dialog
+      // Close both dialogs
       setDeleteDialogOpen(false);
       setAdviserDeleteDialogOpen(false);
       setUserToDelete(null);
+
     } catch (err) {
-      console.error("Failed to delete user:", err);
+      console.error("❌ Failed to delete user:", err);
+
       let errorMessage = "Failed to delete user";
 
       if (err instanceof Error) {
-        // Handle network connectivity errors
-        if (err.message.includes('fetch') || err.message.includes('network') || err.message.includes('connection')) {
-          errorMessage = "Network error: Please check your internet connection and try again.";
-        } else if (err.message.includes('timeout')) {
-          errorMessage = "Request timed out: The server is taking too long to respond. Please try again.";
+        if (err.message.includes('fetch') || err.message.includes('network')) {
+          errorMessage = "Network error: Please check your internet connection.";
         } else if (err.message.includes('404')) {
           errorMessage = "User not found: The item may have already been deleted.";
         } else if (err.message.includes('500')) {
-          errorMessage = "Server error: Please try again later or contact your administrator.";
+          errorMessage = "Server error: Please try again later.";
         } else if (err.message.includes('401') || err.message.includes('403')) {
           errorMessage = "Authentication error: Please refresh the page and log in again.";
         } else {
-          // Use the specific error message from the API
           errorMessage = err.message;
         }
       }
@@ -473,10 +635,11 @@ export function ManageUsersComponent() {
     setUserToDelete(null);
   };
 
-  const handleToggleUserStatus = async (id: number) => {
+  const handleToggleUserStatus = async (id: string | number) => {
     try {
       setError(null);
 
+      // Find user in the state
       const user = users.find((u) => u.id === id);
       if (!user) {
         throw new Error("User not found");
@@ -493,24 +656,27 @@ export function ManageUsersComponent() {
       if (!user.uuid) {
         throw new Error("User UUID is required for status toggle");
       }
+
+      // Call API to toggle status
       await usersService.toggleUserStatus(user.uuid);
 
       console.log("✅ User status toggled successfully:", id);
 
-      // Reload users to get the updated list
+      // Refresh the users list to reflect changes
       console.log("🔄 Reloading users after status toggle...");
       await loadUsers();
       console.log("✅ Users reloaded successfully after status toggle");
+
     } catch (err) {
       const errorMessage =
         err instanceof Error ? err.message : "Failed to toggle user status";
       setError(errorMessage);
-      console.error("Failed to toggle user status:", err);
-      // Don't throw here since this feature might not be implemented in backend yet
+      console.error("❌ Failed to toggle user status:", err);
+      // Not throwing to prevent breaking the UI flow
     }
   };
 
-  const handleChangeEmail = async (id: number) => {
+  const handleChangeEmail = async (id: string | number) => {
     try {
       setError(null);
       const user = users.find((u) => u.id === id);
@@ -526,7 +692,7 @@ export function ManageUsersComponent() {
     }
   };
 
-  const handleResetPassword = async (id: number) => {
+  const handleResetPassword = async (id: string | number) => {
     try {
       setError(null);
       const user = users.find((u) => u.id === id);
@@ -543,14 +709,17 @@ export function ManageUsersComponent() {
     }
   };
 
-  const handleResetOtp = async (id: number) => {
+  const handleResetOtp = async (id: string | number) => {
     try {
       setError(null);
-      const user = users.find((u) => u.id === id);
-      if (!user) return;
+      const user = users.find(u => u.id === id);
+      if (!user?.uuid) throw new Error("User not found");
 
       console.log("🔄 Resetting OTP for user:", user.email);
-      await usersService.resetOtp();
+
+      // Pass UUID so backend knows which user to reset
+        await usersService.resetOtp();
+
       console.log("✅ OTP reset successfully");
       alert(`OTP/2FA reset for ${user.email}`);
     } catch (err) {
@@ -603,8 +772,8 @@ export function ManageUsersComponent() {
         description="Add, edit, and manage system users including students, teachers, and admins."
         data={users}
         columns={userColumns}
-        formFields={userFormFields}
-        filterOptions={userFilterOptions}
+        formFields={(isEdit: boolean, item?: BaseItem) => getUserFormFields(sections, isEdit, item)}
+        filterOptions={getUserFilterOptions(sections)}
         onAdd={handleAddUser}
         onEdit={handleEditUser}
         onDelete={handleDeleteUser}
@@ -620,13 +789,16 @@ export function ManageUsersComponent() {
         editModalDescription="Update the user details below."
         addModalDescription="Fill in the details to create a new user account."
         getBadgeColor={getUserBadgeColor}
-        actions={{
-          edit: false,
-          statusToggle: true,
-          delete: true,
-          changeEmail: true,
-          resetPassword: true,
-          resetOtp: true,
+        actions={(item: BaseItem) => {
+          const user = item as User;
+          return {
+            edit: true, // Allow editing all users, including those with incomplete profiles
+            statusToggle: true,
+            delete: true,
+            changeEmail: true,
+            resetPassword: true,
+            resetOtp: true,
+          };
         }}
       />
 

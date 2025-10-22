@@ -40,6 +40,11 @@ export type NavigationItem =
   | "attendance-overview"
   | "reports"
   | "settings"
+  | "view-records"
+  | "respond-feedback"
+  | "acknowledgements"
+  | "profile"
+  | "request-corrections"
   | string; // Allow parameterized navigation like "manage-class-list:sectionId"
 
 interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
@@ -86,7 +91,88 @@ export function AppSidebar({
           </SidebarMenu>
         </SidebarHeader>
         <SidebarContent>
-          {role !== "TEACHER" && (
+          {role === "STUDENT" ? (
+            <>
+              {/* Student Dashboard Section */}
+              <SidebarGroup>
+                <SidebarGroupLabel>Student Dashboard</SidebarGroupLabel>
+                <SidebarMenu>
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      onClick={() => handleNavigation("dashboard")}
+                      className={
+                        activeItem === "dashboard"
+                          ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                          : "cursor-pointer"
+                      }>
+                      <IconChartBar />
+                      <span>Dashboard Overview</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      onClick={() => handleNavigation("view-records")}
+                      className={
+                        activeItem === "view-records"
+                          ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                          : "cursor-pointer"
+                      }>
+                      <IconFileDescription />
+                      <span>View Records</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      onClick={() => handleNavigation("respond-feedback")}
+                      className={
+                        activeItem === "respond-feedback"
+                          ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                          : "cursor-pointer"
+                      }>
+                      <IconReport />
+                      <span>Respond to Feedback</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      onClick={() => handleNavigation("acknowledgements")}
+                      className={
+                        activeItem === "acknowledgements"
+                          ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                          : "cursor-pointer"
+                      }>
+                      <IconSettings />
+                      <span>Acknowledgements</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      onClick={() => handleNavigation("profile")}
+                      className={
+                        activeItem === "profile"
+                          ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                          : "cursor-pointer"
+                      }>
+                      <IconUsers />
+                      <span>Profile</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      onClick={() => handleNavigation("request-corrections")}
+                      className={
+                        activeItem === "request-corrections"
+                          ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                          : "cursor-pointer"
+                      }>
+                      <IconChalkboard />
+                      <span>Request Corrections</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                </SidebarMenu>
+              </SidebarGroup>
+            </>
+          ) : role !== "TEACHER" && (
             <>
               {/* Management Section */}
               <SidebarGroup>
@@ -148,115 +234,119 @@ export function AppSidebar({
             </>
           )}
 
-          {/* Academic Monitoring Section */}
-          <SidebarGroup>
-            <SidebarGroupLabel>Academic Monitoring</SidebarGroupLabel>
-            <SidebarMenu>
-              {role === "TEACHER" ? (
-                <>
-                  <SidebarMenuItem>
-                    <SidebarMenuButton
-                      onClick={() => handleNavigation("select-class-subject")}
-                      className={
-                        activeItem === "select-class-subject"
-                          ? "bg-sidebar-accent text-sidebar-accent-foreground"
-                          : "cursor-pointer"
-                      }>
-                      <IconBriefcase />
-                      <span>Select Class/Subject from Timetable</span>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                  <SidebarMenuItem>
-                    <SidebarMenuButton
-                      onClick={() => handleNavigation("encode-records")}
-                      className={
-                        activeItem === "encode-records"
-                          ? "bg-sidebar-accent text-sidebar-accent-foreground"
-                          : "cursor-pointer"
-                      }>
-                      <IconChartBar />
-                      <span>Encode Records</span>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                  <SidebarMenuItem>
-                    <SidebarMenuButton
-                      onClick={() => handleNavigation("manage-quarter-packages")}
-                      className={
-                        activeItem === "manage-quarter-packages"
-                          ? "bg-sidebar-accent text-sidebar-accent-foreground"
-                          : "cursor-pointer"
-                      }>
-                      <IconPackage />
-                      <span>Manage Quarter Packages</span>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                  <SidebarMenuItem>
-                    <SidebarMenuButton
-                      onClick={() => handleNavigation("save-options")}
-                      className={
-                        activeItem === "save-options"
-                          ? "bg-sidebar-accent text-sidebar-accent-foreground"
-                          : "cursor-pointer"
-                      }>
-                      <IconSettings />
-                      <span>Save Options</span>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                  <SidebarMenuItem>
-                    <SidebarMenuButton
-                      onClick={() => handleNavigation("status")}
-                      className={
-                        activeItem === "status"
-                          ? "bg-sidebar-accent text-sidebar-accent-foreground"
-                          : "cursor-pointer"
-                      }>
-                      <IconReport />
-                      <span>Status</span>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                </>
-              ) : (
-                <>
-                  <SidebarMenuItem>
-                    <SidebarMenuButton
-                      onClick={() => handleNavigation("teacher-loads")}
-                      className={
-                        activeItem === "teacher-loads"
-                          ? "bg-sidebar-accent text-sidebar-accent-foreground"
-                          : "cursor-pointer"
-                      }>
-                      <IconBriefcase />
-                      <span>Teacher Loads</span>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                  <SidebarMenuItem>
-                    <SidebarMenuButton
-                      onClick={() => handleNavigation("monitor-records")}
-                      className={
-                        activeItem === "monitor-records"
-                          ? "bg-sidebar-accent text-sidebar-accent-foreground"
-                          : "cursor-pointer"
-                      }>
-                      <IconChartBar />
-                      <span>Monitor Records</span>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                  {/* <SidebarMenuItem>
-                    <SidebarMenuButton
-                      onClick={() => handleNavigation("attendance-overview")}
-                      className={
-                        activeItem === "attendance-overview"
-                          ? "bg-sidebar-accent text-sidebar-accent-foreground"
-                          : "cursor-pointer"
-                      }>
-                      <IconCalendar />
-                      <span>Attendance Overview (SKIP)</span>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem> */}
-                </>
-              )}
-            </SidebarMenu>
-          </SidebarGroup>
+          {role !== "STUDENT" && (
+            <>
+              {/* Academic Monitoring Section */}
+              <SidebarGroup>
+                <SidebarGroupLabel>Academic Monitoring</SidebarGroupLabel>
+                <SidebarMenu>
+                  {role === "TEACHER" ? (
+                    <>
+                      <SidebarMenuItem>
+                        <SidebarMenuButton
+                          onClick={() => handleNavigation("select-class-subject")}
+                          className={
+                            activeItem === "select-class-subject"
+                              ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                              : "cursor-pointer"
+                          }>
+                          <IconBriefcase />
+                          <span>Select Class/Subject from Timetable</span>
+                        </SidebarMenuButton>
+                      </SidebarMenuItem>
+                      <SidebarMenuItem>
+                        <SidebarMenuButton
+                          onClick={() => handleNavigation("encode-records")}
+                          className={
+                            activeItem === "encode-records"
+                              ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                              : "cursor-pointer"
+                          }>
+                          <IconChartBar />
+                          <span>Encode Records</span>
+                        </SidebarMenuButton>
+                      </SidebarMenuItem>
+                      <SidebarMenuItem>
+                        <SidebarMenuButton
+                          onClick={() => handleNavigation("manage-quarter-packages")}
+                          className={
+                            activeItem === "manage-quarter-packages"
+                              ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                              : "cursor-pointer"
+                          }>
+                          <IconPackage />
+                          <span>Manage Quarter Packages</span>
+                        </SidebarMenuButton>
+                      </SidebarMenuItem>
+                      <SidebarMenuItem>
+                        <SidebarMenuButton
+                          onClick={() => handleNavigation("save-options")}
+                          className={
+                            activeItem === "save-options"
+                              ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                              : "cursor-pointer"
+                          }>
+                          <IconSettings />
+                          <span>Save Options</span>
+                        </SidebarMenuButton>
+                      </SidebarMenuItem>
+                      <SidebarMenuItem>
+                        <SidebarMenuButton
+                          onClick={() => handleNavigation("status")}
+                          className={
+                            activeItem === "status"
+                              ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                              : "cursor-pointer"
+                          }>
+                          <IconReport />
+                          <span>Status</span>
+                        </SidebarMenuButton>
+                      </SidebarMenuItem>
+                    </>
+                  ) : (
+                    <>
+                      <SidebarMenuItem>
+                        <SidebarMenuButton
+                          onClick={() => handleNavigation("teacher-loads")}
+                          className={
+                            activeItem === "teacher-loads"
+                              ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                              : "cursor-pointer"
+                          }>
+                          <IconBriefcase />
+                          <span>Teacher Loads</span>
+                        </SidebarMenuButton>
+                      </SidebarMenuItem>
+                      <SidebarMenuItem>
+                        <SidebarMenuButton
+                          onClick={() => handleNavigation("monitor-records")}
+                          className={
+                            activeItem === "monitor-records"
+                              ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                              : "cursor-pointer"
+                          }>
+                          <IconChartBar />
+                          <span>Monitor Records</span>
+                        </SidebarMenuButton>
+                      </SidebarMenuItem>
+                      {/* <SidebarMenuItem>
+                        <SidebarMenuButton
+                          onClick={() => handleNavigation("attendance-overview")}
+                          className={
+                            activeItem === "attendance-overview"
+                              ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                              : "cursor-pointer"
+                          }>
+                          <IconCalendar />
+                          <span>Attendance Overview (SKIP)</span>
+                        </SidebarMenuButton>
+                      </SidebarMenuItem> */}
+                    </>
+                  )}
+                </SidebarMenu>
+              </SidebarGroup>
+            </>
+          )}
 
           {/* Reports and Settings */}
           <SidebarGroup>

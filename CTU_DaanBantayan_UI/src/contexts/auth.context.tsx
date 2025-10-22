@@ -320,9 +320,11 @@ export function AuthProvider({ children }: AuthProviderProps) {
         const loginResponse = await authService.login(credentials);
         console.log("✅ Login successful:", loginResponse);
 
+        // Check if profile completion is required based on the login response
+        const needsProfileCompletion = !loginResponse.profileComplete && loginResponse.userResponse.role === "STUDENT";
+
         // Try to get current user profile from /api/profiles/me after successful login
         let profile: ProfileResponse | null = null;
-        let needsProfileCompletion = false;
 
         try {
           console.log("📱 Fetching user profile from /api/profiles/me...");
@@ -334,7 +336,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
             profileError
           );
           // If profile doesn't exist (404), mark for completion
-          needsProfileCompletion = true;
+          // This is a fallback in case the profileComplete flag is not accurate
         }
 
         dispatch({
@@ -345,15 +347,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
           },
         });
 
-        // If profile is missing, don't redirect yet - let ProfileGuard handle it
-        if (needsProfileCompletion) {
-          console.log(
-            "📝 Profile completion required - staying on current page"
-          );
-          return; // Don't redirect, let ProfileGuard show completion modal
-        }
-
-        // Determine redirect path only if profile exists
+        // Always redirect to dashboard - don't block on profile completion
+        // Profile completion will be handled as an optional reminder in the dashboard
         const urlParams = new URLSearchParams(window.location.search);
         const redirectPath =
           urlParams.get("redirect") ||

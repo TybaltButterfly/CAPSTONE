@@ -7,7 +7,6 @@
 export enum Gender {
   MALE = "MALE",
   FEMALE = "FEMALE",
-  OTHER = "OTHER",
 }
 
 export enum Role {
@@ -105,6 +104,17 @@ export interface Profile extends BaseEntity {
   };
 }
 
+export interface ProfileResponse {
+  id: string;
+  firstName: string;
+  middleName?: string;
+  lastName: string;
+  gender: Gender;
+  birthDate: string;
+  contactNumber: string;
+  address: string;
+}
+
 export interface CreateProfileRequest {
   firstName: string;
   middleName?: string;
@@ -113,6 +123,8 @@ export interface CreateProfileRequest {
   birthDate: string; // YYYY-MM-DD format
   contactNumber: string;
   address: string;
+  parentGuardianName?: string; // Optional parent/guardian name for students
+  parentGuardianContact?: string; // Optional parent/guardian contact for students
   password?: string; // Optional password field for teachers during profile creation
   confirmPassword?: string; // Optional confirm password field for teachers
 }
@@ -295,10 +307,17 @@ export interface TeacherLoadStatusData {
 export interface SystemUser {
   id: string;
   email: string;
+  membershipCode: string;
   role: string;
-  isActive?: boolean;
+  status: string;
   createdAt: string;
   updatedAt?: string;
+
+  // --- Only for students ---
+  gradeLevel?: string;
+  sectionName?: string;
+
+  // --- For all users ---
   profile?: {
     id: string;
     firstName: string;
@@ -309,7 +328,21 @@ export interface SystemUser {
     contactNumber: string;
     address: string;
   };
+
+  // Optional enrollments (students)
+  enrollments?: {
+    id: string;
+    section: {
+      id: string;
+      name: string;
+      gradeLevel: string;
+    };
+    enrolledAt: string;
+    schoolYear: string;
+    semester: string;
+  }[];
 }
+
 
 export interface SystemUsersResponse {
   content: SystemUser[];
@@ -414,4 +447,65 @@ export interface AdviserResponse {
   firstName: string;
   lastName: string;
   fullName: string;
+}
+
+// Reports interfaces
+export interface GradeSummaryResponse {
+  subjectName: string;
+  averageGrade: number;
+  passingRate: number;
+  totalStudents: number;
+  lowestGrade: number;
+  highestGrade: number;
+}
+
+export interface GradeTrendResponse {
+  quarter: string;
+  averageGrade: number;
+  passingRate: number;
+  totalGrades: number;
+}
+
+export interface AttendanceReportResponse {
+  studentId: string;
+  studentName: string;
+  presentCount: number;
+  absentCount: number;
+  lateCount: number;
+  totalDays: number;
+  attendanceRate: number;
+}
+
+export interface DailyAttendanceResponse {
+  date: string;
+  presentCount: number;
+  absentCount: number;
+  lateCount: number;
+  totalStudents: number;
+}
+
+export interface FeedbackReportResponse {
+  id: string;
+  studentId: string;
+  studentName: string;
+  sectionId: string;
+  sectionName: string;
+  quarter: string;
+  feedback: string;
+  createdAt: string;
+}
+
+export interface TeacherLoadReportResponse {
+  teacherId: string;
+  teacherName: string;
+  subjectCount: number;
+  subjects: string;
+  sections: string;
+}
+
+export interface UsageStatsResponse {
+  activeStudents: number;
+  activeSections: number;
+  totalGrades: number;
+  period: string;
 }
