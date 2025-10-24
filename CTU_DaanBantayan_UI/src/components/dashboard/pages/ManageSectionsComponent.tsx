@@ -275,7 +275,7 @@ export function ManageSectionsComponent() {
   };
 
   const handleEditSection = async (
-    id: number,
+    id: string | number,
     sectionData: Partial<Section>
   ) => {
     try {
@@ -333,7 +333,9 @@ export function ManageSectionsComponent() {
     }
   };
 
-  const handleDeleteSection = async (id: number) => {
+  // DataManagementTable now accepts async handlers directly; use handleEditSection
+
+  const handleDeleteSection = async (id: string | number) => {
     const section = sections.find((s) => s.id === id);
     if (!section) return;
 

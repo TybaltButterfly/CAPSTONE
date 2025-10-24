@@ -117,7 +117,7 @@ class UsersService {
 
   /**
    * Get all system users (authentication users) with optional profile data
-   * Requires backend implementation of GET /api/users endpoint
+   * Requires backend implementation of GET /api/users/system-users endpoint
    */
   async getAllSystemUsers(
     params: UserSearchParams = {}
@@ -133,7 +133,7 @@ class UsersService {
       if (params.size !== undefined)
         queryParams.append("size", params.size.toString());
 
-      const url = `/api/users${
+      const url = `/api/users/system-users${
         queryParams.toString() ? `?${queryParams.toString()}` : ""
       }`;
 
@@ -187,40 +187,37 @@ class UsersService {
    * Update user profile
    */
   async updateUser(
-    id: string,
+    profileId: string,
     userData: {
       firstName: string;
       middleName?: string;
       lastName: string;
-      gender: "MALE" | "FEMALE" | "OTHER";
+      gender: "MALE" | "FEMALE";
       birthDate: string;
       contactNumber: string;
       address: string;
     }
-  ): Promise<{ message: string; updatedUser?: Profile }> {
-    if (!this.isValidUUID(id)) {
-      throw new Error("Invalid user ID format. Expected a valid UUID.");
+  ): Promise<string> {
+    if (!this.isValidUUID(profileId)) {
+      throw new Error("Invalid profile ID format. Expected a valid UUID.");
     }
 
     try {
-      console.log("📝 Updating user with ID:", id);
-      console.log("📝 Making PUT request to: /api/users");
-      console.log("📝 User data:", userData);
+      console.log("📝 Updating profile with ID:", profileId);
+      console.log("📝 Making PUT request to: /api/profiles");
+      console.log("📝 Profile data:", userData);
 
-      const response = await apiClient.put<{ message: string; user?: Profile }>(
-        `/api/users?id=${id}`,
+      const response = await apiClient.put<string>(
+        `/api/profiles/${profileId}`,
         userData
       );
 
-      console.log("✅ Update user response:", response);
-      console.log("✅ Update user response data:", response.data);
+      console.log("✅ Update profile response:", response);
+      console.log("✅ Update profile response data:", response.data);
 
-      return {
-        message: response.data.message,
-        updatedUser: response.data.user, // If backend returns updated user data
-      };
+      return response.data;
     } catch (error) {
-      console.error("❌ Update user failed:", error);
+      console.error("❌ Update profile failed:", error);
       if (error instanceof ApiError) {
         console.error("❌ API Error details:", {
           status: error.status,
@@ -439,6 +436,50 @@ class UsersService {
         throw new Error(this.getErrorMessage(error));
       }
       throw new Error("Failed to search users");
+    }
+  }
+
+  /**
+   * Update user details (email, grade level, section)
+   */
+  async updateUserEntity(
+    userId: string,
+    updates: {
+      email?: string;
+      gradeLevel?: string;
+      section?: string;
+    }
+  ): Promise<SystemUser> {
+    if (!this.isValidUUID(userId)) {
+      throw new Error("Invalid user ID format. Expected a valid UUID.");
+    }
+
+    try {
+      console.log("👤 Updating user:", userId);
+      console.log("📝 Update data:", updates);
+
+      const requestBody: Record<string, string> = {};
+      if (updates.email) requestBody.email = updates.email;
+      if (updates.gradeLevel) requestBody.gradeLevel = updates.gradeLevel;
+      if (updates.section) requestBody.section = updates.section;
+
+      const response = await apiClient.put<SystemUser>(`/api/users/${userId}`, requestBody);
+
+      console.log("✅ User update response:", response);
+      console.log("✅ User update response data:", response.data);
+
+      return response.data;
+    } catch (error) {
+      console.error("❌ Update user failed:", error);
+      if (error instanceof ApiError) {
+        console.error("❌ API Error details:", {
+          status: error.status,
+          message: error.message,
+          details: error.details,
+        });
+        throw new Error(this.getErrorMessage(error));
+      }
+      throw new Error("Failed to update user");
     }
   }
 

@@ -12,7 +12,7 @@ import java.util.UUID
 interface SectionRepository : JpaRepository<SectionEntity, UUID> {
 
     fun existsByName(name: String): Boolean
-    fun findByName(name: String): SectionEntity?
+    fun findByName(name: String): com.kapston.CTU_DB_API.domain.entity.SectionEntity?
 
     /**
      * Search sections with optional filters for grade level, section name, and adviser name.
@@ -101,4 +101,9 @@ interface SectionRepository : JpaRepository<SectionEntity, UUID> {
     @Modifying
     @Query("UPDATE SectionEntity s SET s.adviser = null WHERE s.adviser.id = :profileId")
     fun setAdviserToNull(@Param("profileId") profileId: UUID): Int
+
+    /**
+     * Find sections by adviser ID
+     */
+    fun findByAdviserId(@Param("adviserId") adviserId: UUID): List<SectionEntity>
 }

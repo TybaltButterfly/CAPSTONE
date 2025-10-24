@@ -17,6 +17,7 @@ interface UserService {
     fun sendPasswordResetLink(email: String): String
     fun resetOtp(userId: UUID): String
     fun deleteUser(id: UUID): String
+    fun hasProfile(userId: UUID): Boolean
     fun searchUsers(
         email: String?,
         role: String?,
@@ -25,4 +26,14 @@ interface UserService {
         page: Int,
         size: Int
     ): Pair<List<UserEntity>, Long>
+
+    fun getUsersWithEnrollments(
+        email: String?,
+        role: String?,
+        page: Int,
+        size: Int
+    ): Pair<List<UserEntity>, Long>
+
+    fun updateUser(id: UUID, email: String?, gradeLevel: String?, sectionName: String?): UserEntity
+    fun getUserWithEnrollments(id: UUID): UserEntity?
 }

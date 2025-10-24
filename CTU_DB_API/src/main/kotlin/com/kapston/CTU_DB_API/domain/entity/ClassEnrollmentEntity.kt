@@ -15,7 +15,7 @@ class ClassEnrollmentEntity(
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "section_id", nullable = false)
-    val section: SectionEntity,
+    var section: SectionEntity,  // <- changed from val to var
 
     @Column(name = "school_year")
     val schoolYear: String? = null,

@@ -10,6 +10,7 @@ import java.util.UUID
 interface ProfileService {
     fun saveOrUpdate(profileEntity: ProfileEntity): String
     fun getProfile(userEntity: UserEntity): ProfileResponse?
+    fun getProfileEntityById(profileId: UUID): ProfileEntity?
     fun search(role: Role?, name: String?, page: Int, size: Int): Page<ProfileEntity>
     fun findName(name: String): ProfileEntity?
     fun getAllTeachers(): List<ProfileEntity>

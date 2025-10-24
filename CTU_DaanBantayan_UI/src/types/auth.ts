@@ -32,7 +32,7 @@ export interface ProfileRequest {
   firstName: string;
   middleName?: string;
   lastName: string;
-  gender: "MALE" | "FEMALE" | "OTHER";
+  gender: "MALE" | "FEMALE";
   birthDate: string; // YYYY-MM-DD format
   contactNumber: string;
   address: string;
@@ -53,7 +53,7 @@ export interface ProfileResponse {
   firstName: string;
   middleName?: string;
   lastName: string;
-  gender: "MALE" | "FEMALE" | "OTHER";
+  gender: "MALE" | "FEMALE";
   birthDate: string; // YYYY-MM-DD format
   contactNumber: string;
   address: string;
@@ -65,6 +65,7 @@ export interface ProfileResponse {
 export interface LoginResponse {
   userResponse: UserResponse;
   authorization: TokenRequest;
+  profileComplete: boolean;
 }
 
 // Frontend-specific types

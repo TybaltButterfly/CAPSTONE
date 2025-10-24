@@ -9,6 +9,8 @@ import org.hibernate.annotations.CreationTimestamp
 import org.hibernate.annotations.UpdateTimestamp
 import java.time.LocalDateTime
 import java.util.*
+import com.fasterxml.jackson.annotation.JsonIgnore
+import com.fasterxml.jackson.annotation.JsonManagedReference
 
 @Entity
 @Table(name = "users")
@@ -18,6 +20,7 @@ class UserEntity(
     var email: String = "",
 
     @Column(nullable = false)
+    @JsonIgnore
     var password: String = "",
 
     @Column(name = "membership_code", insertable = false, updatable = false)
@@ -25,14 +28,18 @@ class UserEntity(
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
-    val role: Role = Role.STUDENT,
+    var role: Role = Role.STUDENT,
 
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false)
     var status: StatusEnum = StatusEnum.ACTIVE,
 
     @OneToOne(mappedBy = "userEntity", cascade = [], orphanRemoval = false)
+    @JsonManagedReference
     var profile: ProfileEntity? = null,
+
+    @OneToMany(mappedBy = "student", cascade = [], orphanRemoval = false)
+    val enrollments: MutableList<ClassEnrollmentEntity> = mutableListOf(),
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)

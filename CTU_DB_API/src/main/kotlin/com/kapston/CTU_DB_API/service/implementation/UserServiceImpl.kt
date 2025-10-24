@@ -2,15 +2,20 @@ package com.kapston.CTU_DB_API.service.implementation
 
 import com.kapston.CTU_DB_API.CustomException.UserAlreadyExistsException
 import com.kapston.CTU_DB_API.CustomException.UserNotFoundException
+import com.kapston.CTU_DB_API.domain.Enums.Role
 import com.kapston.CTU_DB_API.domain.Enums.StatusEnum
+import com.kapston.CTU_DB_API.domain.dto.response.UserResponse
 import com.kapston.CTU_DB_API.domain.dto.request.LoginRequest
 import com.kapston.CTU_DB_API.domain.dto.request.RegisterRequest
 import com.kapston.CTU_DB_API.domain.dto.request.TokenRequest
 import com.kapston.CTU_DB_API.domain.dto.response.LoginResponse
+import com.kapston.CTU_DB_API.domain.entity.ProfileEntity
 import com.kapston.CTU_DB_API.domain.entity.UserEntity
+import com.kapston.CTU_DB_API.repository.ClassEnrollmentRepository
 import com.kapston.CTU_DB_API.repository.SectionRepository
 import com.kapston.CTU_DB_API.repository.UserRepository
 import com.kapston.CTU_DB_API.service.OtpService
+import com.kapston.CTU_DB_API.service.abstraction.ProfileService
 import com.kapston.CTU_DB_API.service.abstraction.UserService
 import com.kapston.CTU_DB_API.utility.HashUtils.verifyPassword
 import com.kapston.CTU_DB_API.utility.JwtUtils
@@ -27,10 +32,12 @@ import java.util.UUID
 class UserServiceImpl(
     private val userRepo: UserRepository,
     private val sectionRepository: SectionRepository,
+    private val classEnrollmentRepository: ClassEnrollmentRepository,
     private val jwtUtils: JwtUtils,
     private val otpService: OtpService,
     private val mailSender: JavaMailSender,
     private val entityManager: EntityManager,
+    private val profileService: ProfileService,
     ): UserService {
     override fun create(user: RegisterRequest): String {
         println("🔍 Checking if user exists with email: ${user.email}")
@@ -126,7 +133,8 @@ class UserServiceImpl(
 
             return LoginResponse(
                 userResponse = authUser.toResponse(),
-                authorization = authToken
+                authorization = authToken,
+                profileComplete = authUser.profile != null
             )
         } catch (e: BadCredentialsException) {
             // Re-throw BadCredentialsException to be handled as 400 Bad Request
@@ -143,8 +151,8 @@ class UserServiceImpl(
     }
 
     override fun getUserEntity(id: UUID): UserEntity {
-        return userRepo.findById(id)
-            .orElseThrow { UserNotFoundException("No user found.") }
+        return userRepo.findByIdWithEnrollments(id)
+            ?: throw UserNotFoundException("No user found.")
     }
 
     override fun updateStatus(id: UUID): String {
@@ -154,6 +162,7 @@ class UserServiceImpl(
         val updatedStatus = when(user.status) {
             StatusEnum.ACTIVE -> StatusEnum.INACTIVE
             StatusEnum.INACTIVE -> StatusEnum.ACTIVE
+            StatusEnum.PENDING_PROFILE -> StatusEnum.ACTIVE
         }
 
         val updatedUser = user.apply {
@@ -276,9 +285,6 @@ class UserServiceImpl(
     ): Pair<List<UserEntity>, Long> {
         println("🔍 Searching users with filters - email: $email, role: $role, grade: $grade, section: $section")
 
-        val pageable = PageRequest.of(page, size)
-
-        // Convert role string to enum (safe conversion)
         val roleEnum = try {
             role?.takeIf { it.isNotBlank() }?.let { com.kapston.CTU_DB_API.domain.Enums.Role.valueOf(it.uppercase()) }
         } catch (e: IllegalArgumentException) {
@@ -286,23 +292,22 @@ class UserServiceImpl(
             null
         }
 
-        val usersPage = when {
-            !email.isNullOrBlank() && roleEnum != null -> {
-                userRepo.findByEmailContainingAndRole(email, roleEnum, pageable)
-            }
-            !email.isNullOrBlank() -> {
-                userRepo.findByEmailContaining(email, pageable)
-            }
-            roleEnum != null -> {
-                userRepo.findByRole(roleEnum, pageable)
-            }
-            else -> {
-                userRepo.findAll(pageable)
-            }
+        // Fetch users based on filters
+        val users = when {
+            !email.isNullOrBlank() && roleEnum != null -> userRepo.findByEmailContainingAndRoleWithEnrollments(email, roleEnum)
+            !email.isNullOrBlank() -> userRepo.findByEmailContainingWithEnrollments(email)
+            roleEnum != null -> userRepo.findByRoleWithEnrollments(roleEnum)
+            else -> userRepo.findAllWithEnrollments()
         }
 
-        println("📊 Found ${usersPage.totalElements} users matching criteria")
-        return Pair(usersPage.content, usersPage.totalElements)
+        println("📊 Found ${users.size} users matching criteria")
+
+        // Manual pagination
+        val fromIndex = (page * size).coerceAtMost(users.size)
+        val toIndex = (fromIndex + size).coerceAtMost(users.size)
+        val paginatedList = users.subList(fromIndex, toIndex)
+
+        return Pair(paginatedList, users.size.toLong())
     }
 
     private fun sendPasswordResetEmail(to: String, resetToken: String) {
@@ -333,5 +338,107 @@ class UserServiceImpl(
         )
 
         mailSender.send(message)
+    }
+
+    override fun hasProfile(userId: UUID): Boolean {
+        val user = getUserEntity(userId)
+        return user.profile != null
+    }
+
+    override fun getUsersWithEnrollments(
+        email: String?,
+        role: String?,
+        page: Int,
+        size: Int
+    ): Pair<List<UserEntity>, Long> {
+        println("🔍 Searching users with enrollments - email: $email, role: $role")
+
+        // Convert role string to enum (safe conversion)
+        val roleEnum = try {
+            role?.takeIf { it.isNotBlank() }?.let { com.kapston.CTU_DB_API.domain.Enums.Role.valueOf(it.uppercase()) }
+        } catch (e: IllegalArgumentException) {
+            println("⚠️ Invalid role value: $role. Ignoring role filter.")
+            null
+        }
+
+        // Fetch users
+        val users = when {
+            !email.isNullOrBlank() && roleEnum != null -> userRepo.findByEmailContainingAndRoleWithEnrollments(email, roleEnum)
+            !email.isNullOrBlank() -> userRepo.findByEmailContainingWithEnrollments(email)
+            roleEnum != null -> userRepo.findByRoleWithEnrollments(roleEnum)
+            else -> userRepo.findAllWithEnrollments()
+        }
+
+        println("📊 Found ${users.size} users with enrollments matching criteria")
+
+        // Manual pagination
+        val fromIndex = (page * size).coerceAtMost(users.size)
+        val toIndex = (fromIndex + size).coerceAtMost(users.size)
+        val paginatedList = users.subList(fromIndex, toIndex)
+
+        return Pair(paginatedList, users.size.toLong())
+    }
+
+    override fun updateUser(
+        id: UUID,
+        email: String?,
+        gradeLevel: String?,
+        sectionName: String?
+    ): UserEntity {
+        val user = getUserEntity(id)
+
+        // ✅ Update email if provided
+        if (!email.isNullOrBlank() && email != user.email) {
+            val emailExists = userRepo.existsByEmail(email)
+            if (emailExists) throw UserAlreadyExistsException("Email '$email' is already in use.")
+            user.email = email
+        }
+
+        // ✅ Update student-specific data
+        if (user.role == Role.STUDENT) {
+            val profile = user.profile
+
+            // Ensure user has a profile
+            if (profile == null) {
+                throw RuntimeException("Student ${user.email} has no profile. Cannot update.")
+            }
+
+            // Update grade level if provided
+            if (!gradeLevel.isNullOrBlank()) {
+                profile.gradeLevel = gradeLevel
+            }
+
+            // Update section if provided
+            if (!sectionName.isNullOrBlank()) {
+                val sectionEntity = sectionRepository.findByName(sectionName)
+                    ?: throw RuntimeException("Section '$sectionName' not found.")
+
+                val enrollment = user.enrollments.firstOrNull()
+                if (enrollment != null) {
+                    enrollment.section = sectionEntity
+                    entityManager.merge(enrollment)
+                    // Update gradeLevel from section if not explicitly provided
+                    if (gradeLevel.isNullOrBlank()) {
+                        profile.gradeLevel = sectionEntity.gradeLevel
+                    }
+                } else {
+                    println("⚠️ No enrollment found for student: ${user.email}")
+                }
+            }
+
+            // Persist profile changes
+            profileService.saveOrUpdate(profile)
+        }
+
+        // Save the user entity
+        val savedUser = userRepo.save(user)
+        println("✅ User updated successfully: ${savedUser.id}")
+
+        // Return UserEntity
+        return savedUser
+    }
+
+    override fun getUserWithEnrollments(id: UUID): UserEntity? {
+        return userRepo.findByIdWithEnrollments(id)
     }
 }
