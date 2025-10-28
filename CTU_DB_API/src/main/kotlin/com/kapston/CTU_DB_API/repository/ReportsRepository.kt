@@ -17,15 +17,14 @@ interface ReportsRepository : JpaRepository<GradeEntity, UUID> {
     // Grade Reports
     @Query("""
         SELECT g.subject.name as subjectName,
-               AVG(g.grade) as averageGrade,
-               COUNT(CASE WHEN g.grade >= 75 THEN 1 END) as passingCount,
+               AVG(g.score) as averageGrade,
+               COUNT(CASE WHEN g.score >= 75 THEN 1 END) as passingCount,
                COUNT(g) as totalCount,
-               MIN(g.grade) as lowestGrade,
-               MAX(g.grade) as highestGrade
+               MIN(g.score) as lowestGrade,
+               MAX(g.score) as highestGrade
         FROM GradeEntity g
-        WHERE g.section.id = :sectionId
+        WHERE g.section = :sectionId
         AND g.quarter = :quarter
-        AND g.status = 'ACTIVE'
         GROUP BY g.subject.id, g.subject.name
         ORDER BY g.subject.name
     """)
@@ -36,12 +35,11 @@ interface ReportsRepository : JpaRepository<GradeEntity, UUID> {
 
     @Query("""
         SELECT g.quarter as quarter,
-               AVG(g.grade) as averageGrade,
-               COUNT(CASE WHEN g.grade >= 75 THEN 1 END) as passingCount,
+               AVG(g.score) as averageGrade,
+               COUNT(CASE WHEN g.score >= 75 THEN 1 END) as passingCount,
                COUNT(g) as totalCount
         FROM GradeEntity g
-        WHERE g.section.id = :sectionId
-        AND g.status = 'ACTIVE'
+        WHERE g.section = :sectionId
         GROUP BY g.quarter
         ORDER BY g.quarter
     """)
@@ -59,7 +57,7 @@ interface ReportsRepository : JpaRepository<GradeEntity, UUID> {
                COUNT(a) as totalDays,
                ROUND((COUNT(CASE WHEN a.status = 'PRESENT' THEN 1 END) * 100.0) / COUNT(a), 2) as attendanceRate
         FROM AttendanceEntity a
-        WHERE a.section.id = :sectionId
+        WHERE a.section = :sectionId
         AND a.quarter = :quarter
         GROUP BY a.student.id, a.student.firstName, a.student.lastName
         ORDER BY studentName
@@ -76,7 +74,7 @@ interface ReportsRepository : JpaRepository<GradeEntity, UUID> {
                COUNT(CASE WHEN a.status = 'LATE' THEN 1 END) as lateCount,
                COUNT(a) as totalStudents
         FROM AttendanceEntity a
-        WHERE a.section.id = :sectionId
+        WHERE a.section = :sectionId
         AND a.quarter = :quarter
         GROUP BY a.attendanceDate
         ORDER BY a.attendanceDate
@@ -91,7 +89,7 @@ interface ReportsRepository : JpaRepository<GradeEntity, UUID> {
         SELECT f FROM FeedbackEntity f
         LEFT JOIN FETCH f.student
         LEFT JOIN FETCH f.section
-        WHERE (:sectionId IS NULL OR f.section.id = :sectionId)
+        WHERE (:sectionId IS NULL OR f.section = :sectionId)
         AND (:quarter IS NULL OR f.quarter = :quarter)
         ORDER BY f.createdAt DESC
     """)
@@ -134,4 +132,17 @@ interface ReportsRepository : JpaRepository<GradeEntity, UUID> {
 
     @Query("SELECT DISTINCT YEAR(g.createdAt) FROM GradeEntity g ORDER BY YEAR(g.createdAt) DESC")
     fun getAvailableYears(): List<Int>
+
+    // Sections list for reports
+    @Query("""
+        SELECT s.id as sectionId,
+               s.name as sectionName,
+               s.gradeLevel as gradeLevel,
+               CONCAT(s.adviser.firstName, ' ', s.adviser.lastName) as adviserName,
+               s.adviser.id as adviserId
+        FROM SectionEntity s
+        LEFT JOIN s.adviser
+        ORDER BY s.gradeLevel, s.name
+    """)
+    fun getAllSectionsForReports(): List<Array<Any>>
 }

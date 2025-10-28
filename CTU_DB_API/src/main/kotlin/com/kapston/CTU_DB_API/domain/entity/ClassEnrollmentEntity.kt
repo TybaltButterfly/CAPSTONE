@@ -1,5 +1,6 @@
 package com.kapston.CTU_DB_API.domain.entity
 
+import com.kapston.CTU_DB_API.domain.Enums.Quarter
 import jakarta.persistence.*
 import org.hibernate.annotations.CreationTimestamp
 import java.time.LocalDateTime
@@ -20,8 +21,9 @@ class ClassEnrollmentEntity(
     @Column(name = "school_year")
     val schoolYear: String? = null,
 
-    @Column(name = "semester")
-    val semester: String? = null,
+    @Enumerated(EnumType.STRING)
+    @Column(name = "quarter")
+    val quarter: Quarter? = null,
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)

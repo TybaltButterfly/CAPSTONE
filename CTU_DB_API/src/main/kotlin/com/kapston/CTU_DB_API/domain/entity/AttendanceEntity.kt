@@ -1,5 +1,6 @@
 package com.kapston.CTU_DB_API.domain.entity
 
+import com.kapston.CTU_DB_API.domain.Enums.AttendanceStatus
 import com.kapston.CTU_DB_API.domain.Enums.Quarter
 import jakarta.persistence.*
 import org.hibernate.annotations.CreationTimestamp
@@ -27,8 +28,9 @@ class AttendanceEntity(
     @Column(nullable = false)
     var attendanceDate: LocalDate,
 
+    @Enumerated(EnumType.STRING)
     @Column(nullable = false)
-    var status: String, // PRESENT, ABSENT, LATE, EXCUSED
+    var status: AttendanceStatus,
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)

@@ -23,6 +23,7 @@ class JwtUtils(
 
     private fun generateToken(
         userId: String,
+        role: String,
         type: String,
         expiry: Long
     ): String {
@@ -30,6 +31,7 @@ class JwtUtils(
         val expiryDate = Date(now.time + expiry)
         return Jwts.builder()
             .subject(userId)
+            .claim("role", role)
             .claim("type", type)
             .issuedAt(now)
             .expiration(expiryDate)
@@ -37,12 +39,12 @@ class JwtUtils(
             .compact()
     }
 
-    fun generateAccessToken(userId: String): String {
-        return generateToken(userId, "access", accessTokenValidityMs)
+    fun generateAccessToken(userId: String, role: String): String {
+        return generateToken(userId, role, "access", accessTokenValidityMs)
     }
 
-    fun generateRefreshToken(userId: String): String {
-        return generateToken(userId, "refresh", refreshTokenValidityMs)
+    fun generateRefreshToken(userId: String, role: String): String {
+        return generateToken(userId, role, "refresh", refreshTokenValidityMs)
     }
 
     fun validateAccessToken(token: String): Boolean {
@@ -63,6 +65,17 @@ class JwtUtils(
             "Invalid token."
         )
         return claims.subject
+    }
+
+    fun getRoleFromToken(token: String): String {
+        val claims = parseAllClaims(token) ?: throw ResponseStatusException(
+            HttpStatusCode.valueOf(401),
+            "Invalid token."
+        )
+        return claims["role"] as? String ?: throw ResponseStatusException(
+            HttpStatusCode.valueOf(401),
+            "Role not found in token."
+        )
     }
 
     private fun parseAllClaims(token: String): Claims? {

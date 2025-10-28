@@ -28,6 +28,10 @@ class SectionEntity(
     @GeneratedValue(strategy = GenerationType.UUID)
     val id: UUID? = null,
 
+    @Version
+    @Column(name = "version")
+    var version: Long? = null,
+
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     val createdAt: LocalDateTime? = LocalDateTime.now(),

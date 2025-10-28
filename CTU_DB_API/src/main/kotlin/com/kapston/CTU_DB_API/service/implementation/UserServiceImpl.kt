@@ -110,14 +110,14 @@ class UserServiceImpl(
 
             // Generate tokens
             val accessToken = try {
-                jwtUtils.generateAccessToken(authUser.id.toString())
+                jwtUtils.generateAccessToken(authUser.id.toString(), authUser.role.name)
             } catch (jwtException: Exception) {
                 println("❌ JWT access token generation error: ${jwtException.message}")
                 throw RuntimeException("Token generation failed. Please try again later.")
             }
 
             val refreshToken = try {
-                jwtUtils.generateRefreshToken(authUser.id.toString())
+                jwtUtils.generateRefreshToken(authUser.id.toString(), authUser.role.name)
             } catch (jwtException: Exception) {
                 println("❌ JWT refresh token generation error: ${jwtException.message}")
                 throw RuntimeException("Token generation failed. Please try again later.")
@@ -126,7 +126,8 @@ class UserServiceImpl(
             val authToken = TokenRequest(
                 id = authUser.id!!,
                 hashedAccessToken = accessToken,
-                hashedRefreshToken = refreshToken
+                hashedRefreshToken = refreshToken,
+                role = authUser.role.name
             )
 
             println("✅ Authentication successful for user: ${authUser.email} (${authUser.role})")
@@ -215,7 +216,7 @@ class UserServiceImpl(
             ?: throw UserNotFoundException("No user found with email: $email")
 
         // Generate reset token (using JWT for simplicity, but could be a dedicated token)
-        val resetToken = jwtUtils.generateAccessToken(user.id.toString())
+        val resetToken = jwtUtils.generateAccessToken(user.id.toString(), user.role.name)
 
         // Send email with reset link
         sendPasswordResetEmail(email, resetToken)

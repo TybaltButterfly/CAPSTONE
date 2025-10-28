@@ -1,6 +1,7 @@
 package com.kapston.CTU_DB_API.service.abstraction
 
 import com.kapston.CTU_DB_API.domain.Enums.Role
+import com.kapston.CTU_DB_API.domain.dto.request.UpdateProfileRequest
 import com.kapston.CTU_DB_API.domain.dto.response.ProfileResponse
 import com.kapston.CTU_DB_API.domain.entity.ProfileEntity
 import com.kapston.CTU_DB_API.domain.entity.UserEntity
@@ -15,4 +16,5 @@ interface ProfileService {
     fun findName(name: String): ProfileEntity?
     fun getAllTeachers(): List<ProfileEntity>
     fun delete(profileId: UUID): String
+    fun updateProfile(existingProfile: ProfileEntity, updateRequest: UpdateProfileRequest): ProfileEntity
 }

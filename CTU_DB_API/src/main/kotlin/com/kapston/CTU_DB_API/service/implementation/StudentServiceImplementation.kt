@@ -57,6 +57,12 @@ class StudentServiceImplementation(
                 firstName = request.firstName,
                 lastName = request.lastName,
                 middleName = request.middleName ?: "",
+                gender = com.kapston.CTU_DB_API.domain.Enums.Gender.valueOf(request.gender.uppercase()),
+                birthDate = java.time.LocalDate.parse(request.birthDate),
+                contactNumber = request.standardizedContactNumber,
+                address = request.address,
+                parentName = request.parentName,
+                parentContact = request.standardizedParentContact,
                 gradeLevel = null // Will be set from section
             )
 
@@ -77,7 +83,7 @@ class StudentServiceImplementation(
                 studentId = userId,
                 sectionId = request.sectionId,
                 schoolYear = request.schoolYear,
-                semester = request.semester
+                quarter = request.quarter
             )
 
             classEnrollmentService.assignStudentToSection(enrollmentRequest)
@@ -111,7 +117,7 @@ class StudentServiceImplementation(
                 sectionId = request.sectionId,
                 sectionName = section.name,
                 schoolYear = request.schoolYear,
-                semester = request.semester,
+                quarter = request.quarter,
                 enrolledAt = java.time.LocalDateTime.now(),
                 isActive = true,
                 hasCompleteProfile = true
@@ -132,12 +138,20 @@ class StudentServiceImplementation(
                 ?: throw StudentNotFoundException("Student not found with id: $studentId")
 
             // --- Update profile if provided ---
-            if (request.firstName != null || request.lastName != null || request.middleName != null) {
+            if (request.firstName != null || request.lastName != null || request.middleName != null ||
+                request.gender != null || request.birthDate != null || request.contactNumber != null ||
+                request.address != null || request.parentName != null || request.parentContact != null) {
                 val profile = user.profile ?: throw IllegalStateException("Student profile not found")
                 val updatedProfile = profile.apply {
                     if (request.firstName != null) firstName = request.firstName
                     if (request.lastName != null) lastName = request.lastName
                     if (request.middleName != null) middleName = request.middleName
+                    if (request.gender != null) gender = com.kapston.CTU_DB_API.domain.Enums.Gender.valueOf(request.gender.uppercase())
+                    if (request.birthDate != null) birthDate = java.time.LocalDate.parse(request.birthDate)
+                    if (request.contactNumber != null) contactNumber = request.standardizedContactNumber
+                    if (request.address != null) address = request.address
+                    if (request.parentName != null) parentName = request.parentName
+                    if (request.parentContact != null) parentContact = request.standardizedParentContact
                 }
                 profileService.saveOrUpdate(updatedProfile)
                 logger.info("✅ Student profile updated")
@@ -163,7 +177,7 @@ class StudentServiceImplementation(
                         studentId = studentId,
                         newSectionId = request.newSectionId,
                         schoolYear = request.schoolYear ?: currentEnrollment.schoolYear,
-                        semester = request.semester ?: currentEnrollment.semester
+                        quarter = request.quarter ?: currentEnrollment.quarter
                     )
                     classEnrollmentService.moveStudentToSection(moveRequest)
                     logger.info("✅ Student moved to new section")
@@ -174,7 +188,7 @@ class StudentServiceImplementation(
                         studentId = studentId,
                         sectionId = request.newSectionId,
                         schoolYear = request.schoolYear ?: "2025-2026",
-                        semester = request.semester ?: "1st"
+                        quarter = request.quarter ?: com.kapston.CTU_DB_API.domain.Enums.Quarter.Q1
                     )
                     classEnrollmentService.assignStudentToSection(enrollmentRequest)
                     logger.info("✅ Student assigned to new section")
@@ -234,16 +248,14 @@ class StudentServiceImplementation(
             sectionId = enrollment?.section?.id,
             sectionName = enrollment?.section?.name,
             schoolYear = enrollment?.schoolYear,
-            semester = enrollment?.semester,
+            quarter = enrollment?.quarter,
             enrolledAt = enrollment?.enrolledAt,
-            isActive = user.status?.toString() == "ACTIVE",
+            isActive = user.status.toString() == "ACTIVE",
             hasCompleteProfile = profile?.firstName?.isNotBlank() == true && profile?.lastName?.isNotBlank() == true
         )
     }
 
     override fun getAllStudentsWithEnrollmentStatus(page: Int, size: Int): Pair<List<StudentResponse>, Long> {
-        val pageable = PageRequest.of(page, size)
-
         // Fetch all students with their enrollments
         val students = userRepository.findByRoleWithEnrollments(com.kapston.CTU_DB_API.domain.Enums.Role.STUDENT)
 

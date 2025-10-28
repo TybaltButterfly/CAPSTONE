@@ -1,8 +1,10 @@
 package com.kapston.CTU_DB_API.service.implementation
 
+import com.kapston.CTU_DB_API.CustomException.ProfileNotFoundException
 import com.kapston.CTU_DB_API.CustomException.SectionAlreadyExistsException
 import com.kapston.CTU_DB_API.CustomException.SectionNotFoundException
 import com.kapston.CTU_DB_API.CustomException.SectionHasDependenciesException
+import com.kapston.CTU_DB_API.domain.dto.request.CreateSectionRequest
 import com.kapston.CTU_DB_API.domain.dto.response.SectionResponse
 import com.kapston.CTU_DB_API.domain.dto.response.SectionDependencyResponse
 import com.kapston.CTU_DB_API.domain.dto.response.StudentInfo
@@ -11,6 +13,8 @@ import com.kapston.CTU_DB_API.domain.dto.response.ProfileResponse
 import com.kapston.CTU_DB_API.domain.dto.response.AdviserResponse
 import com.kapston.CTU_DB_API.domain.entity.SectionEntity
 import com.kapston.CTU_DB_API.repository.SectionRepository
+import com.kapston.CTU_DB_API.repository.ProfileRepository
+import com.kapston.CTU_DB_API.service.abstraction.ProfileService
 import com.kapston.CTU_DB_API.service.abstraction.SectionService
 import org.slf4j.LoggerFactory
 import org.springframework.data.domain.Page
@@ -22,16 +26,25 @@ import java.util.UUID
 
 @Service
 class SectionServiceImplementation(
-    private val sectionRepository: SectionRepository
+    private val sectionRepository: SectionRepository,
+    private val profileRepository: ProfileRepository,
+    private val profileService: ProfileService
 ): SectionService {
 
     private val logger = LoggerFactory.getLogger(SectionServiceImplementation::class.java)
-    override fun create(sectionEntity: SectionEntity): String {
+    @Transactional
+    override fun create(sectionRequest: CreateSectionRequest): String {
+        val adviserEntity = sectionRequest.adviser?.let { profileService.findName(it) }
+        if (sectionRequest.adviser != null && adviserEntity == null) {
+            throw ProfileNotFoundException("Adviser not found")
+        }
+
+        val sectionEntity = sectionRequest.toEntity(adviserEntity)
         val sectionExists = sectionRepository.existsByName(sectionEntity.name)
         if (sectionExists)
             throw SectionAlreadyExistsException("Section '${sectionEntity.name}' already exists.")
 
-        sectionRepository.save(sectionEntity)
+        val savedSection = sectionRepository.save(sectionEntity)
         return "Section saved."
     }
 
@@ -70,6 +83,9 @@ class SectionServiceImplementation(
                         birthDate = null,
                         contactNumber = null,
                         address = null,
+                        parentName = null,
+                        parentContact = null,
+                        gradeLevel = null,
                         user = null,
                         createdAt = null,
                         updatedAt = null
@@ -79,6 +95,7 @@ class SectionServiceImplementation(
         }
     }
 
+    @Transactional
     override fun update(sectionEntity: SectionEntity): String {
         val section = sectionRepository.findById(sectionEntity.id!!)
             .orElseThrow { SectionNotFoundException("Section not found with id: ${sectionEntity.id}") }

@@ -1,5 +1,6 @@
 package com.kapston.CTU_DB_API.domain.entity
 
+import com.kapston.CTU_DB_API.domain.Enums.GradeType
 import com.kapston.CTU_DB_API.domain.Enums.Quarter
 import jakarta.persistence.*
 import org.hibernate.annotations.CreationTimestamp
@@ -27,11 +28,15 @@ class GradeEntity(
     @JoinColumn(name = "section_id", nullable = false)
     var section: SectionEntity,
 
+    @Enumerated(EnumType.STRING)
     @Column(nullable = false)
-    var grade: Double,
+    var gradeType: GradeType,
 
     @Column(nullable = false)
-    var status: String = "ACTIVE", // ACTIVE, LOCKED
+    var score: Double,
+
+    @Column(nullable = true)
+    var totalScore: Double?,
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)

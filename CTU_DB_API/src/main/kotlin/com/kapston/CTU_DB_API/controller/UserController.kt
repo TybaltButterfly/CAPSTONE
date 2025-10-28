@@ -12,6 +12,7 @@ import jakarta.servlet.http.HttpServletRequest
 import jakarta.validation.Valid
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
+import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.web.bind.annotation.CookieValue
 import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
@@ -27,6 +28,7 @@ import java.util.UUID
 
 @RestController
 @RequestMapping("/api/users")
+@PreAuthorize("hasRole('ADMIN') or hasRole('TEACHER')")
 class UserController(
     private val userService: UserService,
     private val profileService: ProfileService,

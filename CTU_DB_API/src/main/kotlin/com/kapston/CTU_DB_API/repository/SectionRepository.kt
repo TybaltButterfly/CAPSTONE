@@ -20,24 +20,25 @@ interface SectionRepository : JpaRepository<SectionEntity, UUID> {
      */
     @Query(
         """
-        SELECT s.id, s.name, s.gradeLevel, p.id, p.firstName, p.lastName,
-               CONCAT(COALESCE(p.firstName, ''), ' ', COALESCE(p.lastName, ''))
-        FROM SectionEntity s
-        LEFT JOIN s.adviser p
+        SELECT s.id, s.name, s.grade_level, p.id, p.first_name, p.last_name,
+            (COALESCE(p.first_name, '') || ' ' || COALESCE(p.last_name, ''))
+        FROM sections s
+        LEFT JOIN profiles p ON p.id = s.adviser_id
         WHERE
-        (:gradeLevel IS NULL OR s.gradeLevel = CAST(:gradeLevel AS string))
-        AND (:name IS NULL OR LOWER(s.name) LIKE LOWER(CONCAT('%', CAST(:name AS string), '%')))
+        (:gradeLevel IS NULL OR s.grade_level = :gradeLevel)
+        AND (:name IS NULL OR LOWER(s.name) LIKE LOWER('%' || :name || '%'))
         AND (
             :adviserName IS NULL
             OR (
-                p IS NOT NULL AND (
-                    LOWER(p.firstName) LIKE LOWER(CONCAT('%', CAST(:adviserName AS string), '%'))
-                    OR LOWER(p.middleName) LIKE LOWER(CONCAT('%', CAST(:adviserName AS string), '%'))
-                    OR LOWER(p.lastName) LIKE LOWER(CONCAT('%', CAST(:adviserName AS string), '%'))
+                p.id IS NOT NULL AND (
+                    LOWER(p.first_name::text) LIKE LOWER('%' || :adviserName || '%')
+                    OR LOWER(p.middle_name::text) LIKE LOWER('%' || :adviserName || '%')
+                    OR LOWER(p.last_name::text) LIKE LOWER('%' || :adviserName || '%')
                 )
             )
         )
-        """
+        """,
+        nativeQuery = true
     )
     fun search(
         @Param("gradeLevel") gradeLevel: String?,

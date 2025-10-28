@@ -3,6 +3,7 @@ package com.kapston.CTU_DB_API.controller
 import com.kapston.CTU_DB_API.CustomException.ProfileNotFoundException
 import com.kapston.CTU_DB_API.domain.Enums.Role
 import com.kapston.CTU_DB_API.domain.dto.request.ProfileRequest
+import com.kapston.CTU_DB_API.domain.dto.request.UpdateProfileRequest
 import com.kapston.CTU_DB_API.domain.dto.response.ProfileResponse
 import com.kapston.CTU_DB_API.domain.entity.ProfileEntity
 import com.kapston.CTU_DB_API.service.abstraction.ProfileService
@@ -75,7 +76,7 @@ class ProfileController(
     @PutMapping("/{id}")
     fun update(
         @PathVariable id: UUID,
-        @Valid @RequestBody profileRequest: ProfileRequest,
+        @Valid @RequestBody updateProfileRequest: UpdateProfileRequest,
         @CookieValue("jwt") jwt: String
     ): ResponseEntity<String> {
         authenticationServiceImplementation.validateAccessToken(jwt)
@@ -96,8 +97,7 @@ class ProfileController(
         }
 
         // Update the profile with the target profile's user entity
-        val updatedProfileEntity = profileRequest.toEntity(targetProfile.userEntity!!)
-        updatedProfileEntity.id = id // Ensure we're updating the correct profile
+        val updatedProfileEntity = profileService.updateProfile(targetProfile, updateProfileRequest)
 
         val profileResponse = profileService.saveOrUpdate(updatedProfileEntity)
 

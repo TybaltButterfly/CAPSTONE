@@ -1,5 +1,6 @@
 package com.kapston.CTU_DB_API.domain.dto.response
 
+import com.kapston.CTU_DB_API.domain.Enums.Quarter
 import java.time.LocalDateTime
 import java.util.UUID
 
@@ -15,7 +16,7 @@ data class StudentResponse(
     val sectionId: UUID? = null,
     val sectionName: String? = null,
     val schoolYear: String? = null,
-    val semester: String? = null,
+    val quarter: Quarter? = null,
     val enrolledAt: LocalDateTime? = null,
     val isActive: Boolean = true,
     val hasCompleteProfile: Boolean = false

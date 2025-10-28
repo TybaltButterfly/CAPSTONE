@@ -34,8 +34,8 @@ class AuthenticationServiceImplementation(
             throw IllegalArgumentException("Refresh token expired. Please log in again.")
         }
 
-        val newAccessToken = jwtUtils.generateAccessToken(tokenData.userId.toString())
-        val newRefreshToken = jwtUtils.generateRefreshToken(tokenData.userId.toString())
+        val newAccessToken = jwtUtils.generateAccessToken(tokenData.userId.toString(), tokenData.role)
+        val newRefreshToken = jwtUtils.generateRefreshToken(tokenData.userId.toString(), tokenData.role)
 
         val updatedToken = tokenData.copy(
             hashedAccessToken = newAccessToken,
