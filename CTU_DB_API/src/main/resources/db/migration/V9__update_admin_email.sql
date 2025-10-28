@@ -1,3 +1,3 @@
 UPDATE users
-SET email = 'admin@example.com'
-WHERE email = 'admin@admin.com';
+SET email = 'admin@admin.com'
+WHERE email = 'admin@example.com';
