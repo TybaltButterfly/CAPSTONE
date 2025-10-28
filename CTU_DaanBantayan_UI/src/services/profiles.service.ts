@@ -53,9 +53,16 @@ class ProfilesService {
       return response.data.message;
     } catch (error) {
       if (error instanceof ApiError) {
+        console.error('❌ Profile update failed:', {
+          status: error.status,
+          message: error.message,
+          details: error.details,
+          path: `/api/profiles/${id}`
+        });
         throw new Error(this.getErrorMessage(error));
       }
-      throw new Error("Failed to update profile");
+      console.error('❌ Unexpected error during profile update:', error);
+      throw new Error("Failed to update profile. Please try again.");
     }
   }
 
@@ -238,6 +245,12 @@ class ProfilesService {
    * Extract error message from ApiError
    */
   private getErrorMessage(error: ApiError): string {
+    // First, try to get the specific message from the API response
+    if ((error as any).response?.data?.message) {
+      return (error as any).response.data.message;
+    }
+
+    // Fallback to status-based messages
     switch (error.status) {
       case 400:
         return "Invalid profile data. Please check your input.";

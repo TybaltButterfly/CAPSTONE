@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useAuth } from "@/contexts/auth.context";
 
 // Action types for enrollment management
 type EnrollmentAction = 'assignStudent' | 'moveStudent' | 'markInactive' | 'viewParentContacts';
@@ -39,7 +40,7 @@ interface Student extends BaseItem {
   parentContact: string;
   enrolledAt?: string;
   schoolYear?: string;
-  semester?: string;
+  quarter?: string;
 }
 
 // Table columns configuration
@@ -66,6 +67,14 @@ const studentFilterOptions: FilterOption[] = [
   { key: "section", label: "Section", options: ["A", "B", "C", "D", "E", "F", "G", "H"] },
 ];
 
+// Helper function to format contact number for display (09XX XXX XXXX)
+const formatContactNumber = (contactNumber: string | undefined): string => {
+  if (!contactNumber || contactNumber.length !== 11 || !contactNumber.startsWith("09")) {
+    return contactNumber || "";
+  }
+  return `${contactNumber.substring(0, 4)} ${contactNumber.substring(4, 7)} ${contactNumber.substring(7)}`;
+};
+
 // Badge color function
 const getStudentBadgeColor = (key: string, value: unknown) => {
   if (key === "gradeLevel") {
@@ -86,6 +95,7 @@ interface ManageClassListComponentProps {
 }
 
 export function ManageClassListComponent({ preSelectedSectionId }: ManageClassListComponentProps) {
+  const { authState } = useAuth();
   const [activeTab, setActiveTab] = useState<'enrolled' | 'unassigned' | 'all'>('enrolled');
   const [enrolledStudents, setEnrolledStudents] = useState<Student[]>([]);
   const [unassignedStudents, setUnassignedStudents] = useState<Student[]>([]);
@@ -107,9 +117,77 @@ export function ManageClassListComponent({ preSelectedSectionId }: ManageClassLi
     loadData();
   }, []);
 
-  const loadData = async () => {
+  // Automatically load enrolled students when section is selected
+  useEffect(() => {
+    if (activeTab === 'enrolled' && selectedSection) {
+      // Validate that the selected section exists in the sections list
+      const sectionExists = sections.some(section => section.id === selectedSection);
+      if (sectionExists) {
+        loadData(true); // Skip loading state for smoother UX
+      } else {
+        console.warn(`Selected section ${selectedSection} not found in sections list`);
+        setError(`Selected section is no longer available. Please refresh the page and try again.`);
+        setEnrolledStudents([]);
+      }
+    }
+  }, [selectedSection, activeTab, sections]);
+
+  // Listen for profile updates and auto-refresh users list
+  useEffect(() => {
+    const handleProfileUpdate = (event: CustomEvent) => {
+      console.log("📊 Profile updated event received:", event.detail);
+      // Auto-refresh users list when any profile is updated
+      loadData(true); // Pass true to skip loading state for smoother UX
+    };
+
+    // Add event listener for profile updates
+    window.addEventListener(
+      "profileUpdated",
+      handleProfileUpdate as EventListener
+    );
+
+    // Cleanup event listener on component unmount
+    return () => {
+      window.removeEventListener(
+        "profileUpdated",
+        handleProfileUpdate as EventListener
+      );
+    };
+  }, []);
+
+  // Listen for student creation/update events from ManageUsersComponent
+  useEffect(() => {
+    const handleStudentCreated = (event: CustomEvent) => {
+      console.log("👤 Student created/updated event received:", event.detail);
+      // Auto-refresh class list when a student is created or updated in Manage Users
+      loadData(true); // Pass true to skip loading state for smoother UX
+    };
+
+    // Add event listener for student creation/update events
+    window.addEventListener(
+      "studentCreated",
+      handleStudentCreated as EventListener
+    );
+
+    // Cleanup event listener on component unmount
+    return () => {
+      window.removeEventListener(
+        "studentCreated",
+        handleStudentCreated as EventListener
+      );
+    };
+  }, []);
+
+  const loadData = async (skipLoading = false) => {
+    // Check authentication before loading data
+    if (!authState.isAuthenticated) {
+      setError("Authentication required. Please log in to access enrollment data.");
+      setIsLoading(false);
+      return;
+    }
+
     try {
-      setIsLoading(true);
+      if (!skipLoading) setIsLoading(true);
       setError(null);
 
       // Load sections with student counts
@@ -117,21 +195,39 @@ export function ManageClassListComponent({ preSelectedSectionId }: ManageClassLi
 
       // Load students based on active tab
       if (activeTab === 'enrolled' && selectedSection) {
-        const enrolledResponse = await enrollmentService.getEnrolledStudents(selectedSection);
-        setEnrolledStudents(enrolledResponse.map(mapEnrolledStudentResponse));
+        try {
+          const enrolledResponse = await enrollmentService.getEnrolledStudents(selectedSection);
+          setEnrolledStudents(enrolledResponse.map(mapEnrolledStudentResponse));
+        } catch (studentErr) {
+          console.warn(`Failed to load enrolled students for section ${selectedSection}:`, studentErr);
+          setEnrolledStudents([]); // Set empty array instead of crashing
+          setError(`Failed to load enrolled students for the selected section. Please try again.`);
+        }
       } else if (activeTab === 'unassigned') {
-        const unassignedResponse = await enrollmentService.getUnassignedStudents();
-        setUnassignedStudents(unassignedResponse.map(mapUnassignedStudentResponse));
+        try {
+          const unassignedResponse = await enrollmentService.getUnassignedStudents();
+          setUnassignedStudents(unassignedResponse.map(mapUnassignedStudentResponse));
+        } catch (studentErr) {
+          console.warn("Failed to load unassigned students:", studentErr);
+          setUnassignedStudents([]);
+          setError(`Failed to load unassigned students. Please try again.`);
+        }
       } else if (activeTab === 'all') {
-        const allResponse = await enrollmentService.getAllStudentsWithEnrollmentStatus();
-        setAllStudents(allResponse.map(mapStudentWithEnrollmentResponse));
+        try {
+          const allResponse = await enrollmentService.getAllStudentsWithEnrollmentStatus();
+          setAllStudents(allResponse.map(mapStudentWithEnrollmentResponse));
+        } catch (studentErr) {
+          console.warn("Failed to load all students:", studentErr);
+          setAllStudents([]);
+          setError(`Failed to load all students. Please try again.`);
+        }
       }
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : "Failed to load data";
       setError(errorMessage);
       console.error("Failed to load enrollment data:", err);
     } finally {
-      setIsLoading(false);
+      if (!skipLoading) setIsLoading(false);
     }
   };
 
@@ -141,30 +237,15 @@ export function ManageClassListComponent({ preSelectedSectionId }: ManageClassLi
       const sectionsResponse = await sectionsService.getAllSections();
       const sectionsArray = Array.isArray(sectionsResponse) ? sectionsResponse : [];
 
-      // Load student counts for each section
-      const sectionsWithCounts = await Promise.all(
-        sectionsArray.map(async (section) => {
-          try {
-            const enrolledStudents = await enrollmentService.getEnrolledStudents(section.id);
-            return {
-              id: section.id,
-              name: section.name,
-              gradeLevel: section.gradeLevel,
-              studentCount: enrolledStudents.length
-            };
-          } catch (err) {
-            console.warn(`Failed to load count for section ${section.id}:`, err);
-            return {
-              id: section.id,
-              name: section.name,
-              gradeLevel: section.gradeLevel,
-              studentCount: 0
-            };
-          }
-        })
-      );
+      // Load sections without counts to avoid network errors
+      const sectionsWithoutCounts = sectionsArray.map(section => ({
+        id: section.id,
+        name: section.name,
+        gradeLevel: section.gradeLevel,
+        // Remove studentCount to avoid API calls that may fail
+      }));
 
-      setSections(sectionsWithCounts);
+      setSections(sectionsWithoutCounts);
     } catch (err) {
       console.error("Failed to load sections:", err);
       // Don't set error state for sections loading failure as it's not critical
@@ -181,10 +262,10 @@ export function ManageClassListComponent({ preSelectedSectionId }: ManageClassLi
     gradeLevel: response.gradeLevel,
     currentSectionName: response.sectionName,
     parentName: response.parentName,
-    parentContact: response.parentContact,
+    parentContact: formatContactNumber(response.parentContact),
     enrolledAt: response.enrolledAt,
     schoolYear: response.schoolYear,
-    semester: response.semester,
+    quarter: response.quarter,
   });
 
   const mapUnassignedStudentResponse = (response: UnassignedStudentResponse): Student => ({
@@ -194,7 +275,7 @@ export function ManageClassListComponent({ preSelectedSectionId }: ManageClassLi
     email: response.email,
     gradeLevel: response.gradeLevel,
     parentName: response.parentName,
-    parentContact: response.parentContact,
+    parentContact: formatContactNumber(response.parentContact),
   });
 
   const mapStudentWithEnrollmentResponse = (response: StudentWithEnrollmentResponse): Student => ({
@@ -206,7 +287,7 @@ export function ManageClassListComponent({ preSelectedSectionId }: ManageClassLi
     currentSectionId: response.currentSectionId || undefined,
     currentSectionName: response.currentSectionName || undefined,
     parentName: response.parentName,
-    parentContact: response.parentContact,
+    parentContact: formatContactNumber(response.parentContact),
   });
 
   const handleAssignStudent = async (student: Student) => {
@@ -291,6 +372,26 @@ export function ManageClassListComponent({ preSelectedSectionId }: ManageClassLi
     return <TableLoading text="Loading enrollment data..." />;
   }
 
+  // Show authentication error
+  if (!authState.isAuthenticated) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[400px] space-y-4">
+        <div className="text-red-600 text-lg font-semibold">
+          Authentication Required
+        </div>
+        <div className="text-gray-600 text-center">
+          You must be logged in to access enrollment data.<br />
+          Please log in to continue.
+        </div>
+        <button
+          onClick={() => window.location.href = '/login'}
+          className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700">
+          Go to Login
+        </button>
+      </div>
+    );
+  }
+
   // Show error state
   if (error && getCurrentData().length === 0) {
     return (
@@ -356,25 +457,18 @@ export function ManageClassListComponent({ preSelectedSectionId }: ManageClassLi
       {activeTab === 'enrolled' && (
         <div className="mb-4 ml-4">
           <Label htmlFor="section-select" className="block mb-2 font-medium">Select Section:</Label>
-          <div className="flex items-center gap-2">
-            <Select value={selectedSection} onValueChange={setSelectedSection}>
-              <SelectTrigger className="w-64">
-                <SelectValue placeholder="Choose a section" />
-              </SelectTrigger>
-              <SelectContent>
-                {sections.map((section) => (
-                  <SelectItem key={section.id} value={section.id}>
-                    {section.name} (Grade {section.gradeLevel}) {section.studentCount !== undefined ? `(${section.studentCount} students)` : ''}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Button
-              onClick={loadData}
-              disabled={!selectedSection}>
-              Load Students
-            </Button>
-          </div>
+          <Select value={selectedSection} onValueChange={setSelectedSection}>
+            <SelectTrigger className="w-64">
+              <SelectValue placeholder="Choose a section" />
+            </SelectTrigger>
+            <SelectContent>
+              {sections.map((section) => (
+                <SelectItem key={section.id} value={section.id}>
+                  {section.gradeLevel}-{section.name} {section.studentCount !== undefined ? `(${section.studentCount} students)` : ''}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
       )}
 
@@ -385,7 +479,7 @@ export function ManageClassListComponent({ preSelectedSectionId }: ManageClassLi
         columns={getCurrentColumns()}
         formFields={[]} // No form fields for this component
         filterOptions={studentFilterOptions}
-        onRefresh={loadData}
+        onRefresh={() => loadData()}
         searchPlaceholder="Search students..."
         addButtonText=""
         editModalTitle=""
@@ -436,7 +530,7 @@ export function ManageClassListComponent({ preSelectedSectionId }: ManageClassLi
                 <SelectContent>
                   {sections.map((section) => (
                     <SelectItem key={section.id} value={section.id}>
-                      {section.name} (Grade {section.gradeLevel}) {section.studentCount !== undefined ? `(${section.studentCount} students)` : ''}
+                      {section.gradeLevel}-{section.name} {section.studentCount !== undefined ? `(${section.studentCount} students)` : ''}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -477,7 +571,7 @@ export function ManageClassListComponent({ preSelectedSectionId }: ManageClassLi
                     .filter(section => section.id !== selectedStudent?.currentSectionId)
                     .map((section) => (
                       <SelectItem key={section.id} value={section.id}>
-                        {section.name} (Grade {section.gradeLevel}) {section.studentCount !== undefined ? `(${section.studentCount} students)` : ''}
+                        {section.gradeLevel}-{section.name} {section.studentCount !== undefined ? `(${section.studentCount} students)` : ''}
                       </SelectItem>
                     ))}
                 </SelectContent>

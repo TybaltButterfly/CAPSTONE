@@ -32,6 +32,7 @@ interface User extends BaseItem {
   gradeLevel?: string;
   section?: string;
   profileStatus?: string; // Profile completion status
+  contactNumber?: string; // Contact number from profile
   uuid?: string; // User UUID for API calls
   profileId?: string; // Profile UUID for reference
 }
@@ -43,6 +44,7 @@ const roles = ["ADMIN", "TEACHER", "STUDENT"];
 const userColumns: TableColumn[] = [
   { key: "name", label: "Name", searchable: true },
   { key: "email", label: "Email", searchable: true },
+  { key: "contactNumber", label: "Contact Number", searchable: true },
   { key: "role", label: "Role" },
   { key: "section", label: "Grade & Section" },
   { key: "profileStatus", label: "Profile Status" },
@@ -101,6 +103,14 @@ const getUserFilterOptions = (sections: Section[]): FilterOption[] => [
     options: sections.map(section => `${section.gradeLevel}-${section.name}`)
   },
 ];
+
+// Helper function to format contact number for display (09XX XXX XXXX)
+const formatContactNumber = (contactNumber: string | undefined): string => {
+  if (!contactNumber || contactNumber.length !== 11 || !contactNumber.startsWith("09")) {
+    return contactNumber || "";
+  }
+  return `${contactNumber.substring(0, 4)} ${contactNumber.substring(4, 7)} ${contactNumber.substring(7)}`;
+};
 
 // Badge color function
 const getUserBadgeColor = (key: string, value: unknown) => {
@@ -270,6 +280,7 @@ const transformedUsers: User[] = response.content.map((user: SystemUser, index: 
     profileId: user.profile?.id,
     name: displayName,
     email: user.email || "",
+    contactNumber: formatContactNumber(user.role === "STUDENT" ? (user.profile?.parentContact?.replace(/^\+63/, "") || "") : (user.profile?.contactNumber?.replace(/^\+63/, "") || "")),
     role: (user.role || "").toUpperCase(),
     gradeLevel: gradeLevel,
     section: section,
@@ -309,11 +320,26 @@ setUsers(transformedUsers);
       if (user.role === "STUDENT") {
         console.log("🎓 Creating student with enrollment using dedicated service");
 
+        // Split name into first and last name
+        const nameParts = (user as User).name.split(" ");
+        const firstName = nameParts[0] || "";
+        const lastName = nameParts.slice(1).join(" ") || "";
+
+        // Find section ID from section string
+        const targetSection = sections.find(section =>
+          `${section.gradeLevel}-${section.name}` === (user as User).section
+        );
+
+        if (!targetSection) {
+          setError(`Section '${(user as User).section}' not found. Please select a valid section.`);
+          throw new Error(`Section '${(user as User).section}' not found. Please select a valid section.`);
+        }
+
         // Validate student data
         const validation = studentsService.validateStudentData({
-          email: user.email as string,
-          gradeLevel: user.gradeLevel as string,
-          section: user.section as string,
+          email: (user as User).email,
+          gradeLevel: targetSection.gradeLevel.toString(),
+          section: (user as User).section,
         });
 
         if (!validation.isValid) {
@@ -323,14 +349,36 @@ setUsers(transformedUsers);
 
         // Create student with enrollment using dedicated service
         const newStudentId = await studentsService.createStudent({
-          email: user.email as string,
-          name: user.name as string,
-          gradeLevel: user.gradeLevel as string,
-          section: user.section as string,
+          email: (user as User).email,
+          password: "admin123",
+          firstName: firstName,
+          lastName: lastName,
+          gender: "MALE",
+          birthDate: new Date().toISOString().split("T")[0],
+          contactNumber: "",
+          address: "",
+          sectionId: targetSection.id,
         });
 
         console.log("✅ Student created and enrolled successfully:", newStudentId);
         setSuccess(`Student ${user.email} has been successfully added and enrolled in ${user.section}.`);
+
+        if (targetSection) {
+          // Dispatch event to notify other components (like ManageClassList) of the new student
+          window.dispatchEvent(new CustomEvent('studentCreated', {
+            detail: {
+              studentId: newStudentId,
+              sectionId: targetSection.id,
+              action: 'created',
+              studentData: {
+                email: user.email,
+                name: user.name,
+                gradeLevel: user.gradeLevel,
+                section: user.section
+              }
+            }
+          }));
+        }
       } else {
         // Create non-student user using existing service
         const newUser = await usersService.createUser({
@@ -444,18 +492,18 @@ setUsers(transformedUsers);
             if (!user.profileId) {
               throw new Error("Profile ID is required for updating student profile");
             }
-            await usersService.updateUser(
-              user.profileId,
-              {
-                firstName: firstName,
-                middleName: "",
-                lastName: lastName,
-                gender: Gender.MALE,
-                birthDate: new Date().toISOString().split("T")[0],
-                contactNumber: "",
-                address: "",
-              }
-            );
+          await usersService.updateUser(
+            user.profileId,
+            {
+              firstName: firstName,
+              middleName: "",
+              lastName: lastName,
+              gender: Gender.MALE,
+              birthDate: new Date().toISOString().split("T")[0],
+              contactNumber: "",
+              address: "",
+            }
+          );
             console.log("✅ Student profile updated successfully");
           } catch (profileErr) {
             console.error("❌ Failed to update student profile:", profileErr);
@@ -481,6 +529,27 @@ setUsers(transformedUsers);
 
         setSuccess("Student updated successfully.");
         console.log("✅ Local state updated without full reload");
+
+        // Dispatch event to notify other components (like ManageClassList) of the student update
+        const finalSection = userData.section ? sections.find(section =>
+          `${section.gradeLevel}-${section.name}` === userData.section
+        ) : sections.find(section =>
+          `${section.gradeLevel}-${section.name}` === user.section
+        );
+
+        window.dispatchEvent(new CustomEvent('studentCreated', {
+          detail: {
+            studentId: user.uuid,
+            sectionId: finalSection?.id,
+            action: 'updated',
+            studentData: {
+              email: user.email,
+              name: userData.name || user.name,
+              gradeLevel: userData.section ? sections.find(s => `${s.gradeLevel}-${s.name}` === userData.section)?.gradeLevel.toString() : user.gradeLevel,
+              section: userData.section || user.section
+            }
+          }
+        }));
 
         // Refresh auth context if the current user was updated
         if (authState.user?.id === user.uuid) {

@@ -45,7 +45,7 @@ const SESSION_CONFIG = {
   // SOLUTION FOR YOUR ISSUE:
   // - Set useSessionStorage: true to automatically clear on browser close
   // - Set useSessionStorage: false to keep current behavior with 24-hour timeout
-  useSessionStorage: true, // ✅ ENABLED: Auto-clear on browser/tab close
+  useSessionStorage: false, // ✅ DISABLED: Use localStorage for persistent sessions
   // Session timeout only applies when using localStorage
   sessionTimeout: SESSION_TIMEOUT,
 };

@@ -14,6 +14,7 @@ export enum Role {
 export interface LoginRequest {
   email: string;
   password: string;
+  rememberMe?: boolean;
 }
 
 export interface RegisterRequest {
@@ -57,6 +58,9 @@ export interface ProfileResponse {
   birthDate: string; // YYYY-MM-DD format
   contactNumber: string;
   address: string;
+  parentName?: string;
+  parentContact?: string;
+  gradeLevel?: string;
   user: UserResponse;
   createdAt: string;
   updatedAt: string;
@@ -111,6 +115,7 @@ export interface AuthError {
 export interface LoginFormData {
   email: string;
   password: string;
+  rememberMe: boolean;
 }
 
 export interface RegisterFormData {

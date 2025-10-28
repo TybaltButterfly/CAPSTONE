@@ -39,6 +39,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
 import { profilesService } from "@/services/profiles.service";
 import { Gender } from "@/types/api";
+import { Role } from "@/types/auth";
 import { toast } from "sonner";
 
 export function NavUser({
@@ -53,7 +54,7 @@ export function NavUser({
   asHeader?: boolean;
 }) {
   const { isMobile } = useSidebar();
-  const { logout, profile: authProfile, refreshProfile } = useAuth();
+  const { logout, profile: authProfile, refreshProfile, user: authUser } = useAuth();
   const router = useRouter();
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
   const [profileFormData, setProfileFormData] = useState({
@@ -62,13 +63,18 @@ export function NavUser({
     lastName: authProfile?.lastName || "",
     gender: (authProfile?.gender as Gender) || Gender.MALE,
     birthDate: authProfile?.birthDate || "",
-    contactNumber: authProfile?.contactNumber
+    address: authProfile?.address || "",
+    contact: authProfile?.contactNumber
       ? authProfile.contactNumber
           .replace(/^\+63/, "")
           .replace(/\s/g, "")
-          .replace(/(\d{3})(\d{3})(\d{4})/, "$1 $2 $3")
       : "",
-    address: authProfile?.address || "",
+    parentName: authProfile?.parentName || "",
+    parentContact: authProfile?.parentContact
+      ? authProfile.parentContact
+          .replace(/^\+63/, "")
+          .replace(/\s/g, "")
+      : "",
   });
   const [isSaving, setIsSaving] = useState(false);
   const [isLoadingProfile, setIsLoadingProfile] = useState(false);
@@ -76,8 +82,16 @@ export function NavUser({
     Record<string, string>
   >({});
 
-  // Validation function for required fields
-  const validateForm = useCallback(() => {
+// Helper function to format contact number for display (09XX XXX XXXX)
+const formatContactNumber = (contactNumber: string | undefined): string => {
+  if (!contactNumber || contactNumber.length !== 11 || !contactNumber.startsWith("09")) {
+    return contactNumber || "";
+  }
+  return `${contactNumber.substring(0, 4)} ${contactNumber.substring(4, 7)} ${contactNumber.substring(7)}`;
+};
+
+// Validation function for required fields
+const validateForm = useCallback(() => {
     const errors: Record<string, string> = {};
 
     // First name validation
@@ -120,14 +134,40 @@ export function NavUser({
       }
     }
 
-    // Contact number validation (Philippine format: +63 9XX XXX XXXX)
-    if (!profileFormData.contactNumber.trim()) {
-      errors.contactNumber = "Contact number is required";
-    } else {
-      const cleanNumber = profileFormData.contactNumber.replace(/\s/g, "");
-      if (!/^9\d{9}$/.test(cleanNumber)) {
-        errors.contactNumber =
-          "Please enter a valid Philippine mobile number (9XX XXX XXXX)";
+    // Contact validation - only for non-students
+    if (authUser?.role !== Role.STUDENT) {
+      if (!profileFormData.contact.trim()) {
+        errors.contact = "Contact number is required";
+      } else {
+        // Align with backend: accept both "09XX XXX XXXX" and "09XXXXXXXXX"
+        const isValidFormat = /^09\d{2} \d{3} \d{4}$/.test(profileFormData.contact) ||
+                              /^09\d{9}$/.test(profileFormData.contact.replace(/\s/g, ""));
+        if (!isValidFormat) {
+          errors.contact = "Please enter a valid Philippine mobile number (09XX XXX XXXX or 09XXXXXXXXX)";
+        }
+      }
+    }
+
+    // Parent name validation - only for students
+    if (authUser?.role === Role.STUDENT) {
+      if (!profileFormData.parentName.trim()) {
+        errors.parentName = "Parent/Guardian name is required";
+      } else if (profileFormData.parentName.trim().length < 2) {
+        errors.parentName = "Parent/Guardian name must be at least 2 characters";
+      }
+    }
+
+    // Parent contact validation - only for students
+    if (authUser?.role === Role.STUDENT) {
+      if (!profileFormData.parentContact.trim()) {
+        errors.parentContact = "Parent/Guardian contact is required";
+      } else {
+        // Align with backend: accept both "09XX XXX XXXX" and "09XXXXXXXXX"
+        const isValidFormat = /^09\d{2} \d{3} \d{4}$/.test(profileFormData.parentContact) ||
+                              /^09\d{9}$/.test(profileFormData.parentContact.replace(/\s/g, ""));
+        if (!isValidFormat) {
+          errors.parentContact = "Please enter a valid Philippine mobile number (09XX XXX XXXX or 09XXXXXXXXX)";
+        }
       }
     }
 
@@ -136,11 +176,29 @@ export function NavUser({
       errors.address = "Address is required";
     } else if (profileFormData.address.trim().length < 10) {
       errors.address = "Address must be at least 10 characters";
+    } else if (profileFormData.address.trim().length > 255) {
+      errors.address = "Address must be less than 255 characters";
+    }
+
+    // Max length validations
+    if (profileFormData.firstName.trim().length > 50) {
+      errors.firstName = "First name must be less than 50 characters";
+    }
+    if (profileFormData.lastName.trim().length > 50) {
+      errors.lastName = "Last name must be less than 50 characters";
+    }
+    if (profileFormData.middleName.trim().length > 50) {
+      errors.middleName = "Middle name must be less than 50 characters";
+    }
+    if (authUser?.role === Role.STUDENT) {
+      if (profileFormData.parentName.trim().length > 100) {
+        errors.parentName = "Parent/Guardian name must be less than 100 characters";
+      }
     }
 
     setValidationErrors(errors);
     return Object.keys(errors).length === 0;
-  }, [profileFormData]);
+  }, [profileFormData, authUser?.role]);
 
   const handleLogout = useCallback(async () => {
     try {
@@ -168,13 +226,18 @@ export function NavUser({
         lastName: freshProfile?.lastName || "",
         gender: (freshProfile?.gender as Gender) || Gender.MALE,
         birthDate: freshProfile?.birthDate || "",
-        contactNumber: freshProfile?.contactNumber
+        address: freshProfile?.address || "",
+        contact: freshProfile?.contactNumber
           ? freshProfile.contactNumber
               .replace(/^\+63/, "")
               .replace(/\s/g, "")
-              .replace(/(\d{3})(\d{3})(\d{4})/, "$1 $2 $3")
           : "",
-        address: freshProfile?.address || "",
+        parentName: freshProfile?.parentName || "",
+        parentContact: freshProfile?.parentContact
+          ? freshProfile.parentContact
+              .replace(/^\+63/, "")
+              .replace(/\s/g, "")
+          : "",
       });
     } catch (error) {
       console.error("Failed to fetch profile data:", error);
@@ -185,20 +248,24 @@ export function NavUser({
         lastName: authProfile?.lastName || "",
         gender: (authProfile?.gender as Gender) || Gender.MALE,
         birthDate: authProfile?.birthDate || "",
-        contactNumber: authProfile?.contactNumber
+        address: authProfile?.address || "",
+        contact: authProfile?.contactNumber
           ? authProfile.contactNumber
               .replace(/^\+63/, "")
               .replace(/\s/g, "")
-              .replace(/(\d{3})(\d{3})(\d{4})/, "$1 $2 $3")
           : "",
-        address: authProfile?.address || "",
+        parentName: authProfile?.parentName || "",
+        parentContact: authProfile?.parentContact
+          ? authProfile.parentContact
+              .replace(/^\+63/, "")
+              .replace(/\s/g, "")
+          : "",
       });
-    } finally {
-      setIsLoadingProfile(false);
-      // Clear any previous validation errors when modal opens
-      setValidationErrors({});
     }
 
+    setIsLoadingProfile(false);
+    // Clear any previous validation errors when modal opens
+    setValidationErrors({});
     setIsProfileModalOpen(true);
   }, [authProfile]);
   const handleProfileSave = useCallback(async () => {
@@ -216,15 +283,46 @@ export function NavUser({
     try {
       setIsSaving(true);
 
-      const updateData = {
-        id: authProfile.id,
-        ...profileFormData,
-        // Ensure contact number is saved with +63 prefix
-        contactNumber: profileFormData.contactNumber.startsWith("+63")
-          ? profileFormData.contactNumber
-          : `+63${profileFormData.contactNumber.replace(/\s/g, "")}`,
+      // Standardize contact numbers to backend-expected format (09XXXXXXXXX)
+      const standardizeTo09 = (input?: string) => {
+        if (!input) return undefined;
+        const digits = input.replace(/\D/g, "");
+
+        // +63XXXXXXXXX or 63XXXXXXXXX -> 09XXXXXXXXX
+        if (digits.startsWith("63") && digits.length >= 11) {
+          return `0${digits.substring(digits.length - 10)}`;
+        }
+        if (digits.startsWith("639") && digits.length >= 12) {
+          return `0${digits.substring(digits.length - 10)}`;
+        }
+
+        // starts with 9 (9123456789) -> 09123456789
+        if (digits.length === 10 && digits.startsWith("9")) {
+          return `0${digits}`;
+        }
+
+        // already in 09XXXXXXXXX format
+        if (digits.length === 11 && digits.startsWith("09")) {
+          return digits;
+        }
+
+        // If unable to standardize, return original trimmed value (validation will catch it)
+        return input.trim() || undefined;
       };
 
+      const updateData = {
+        firstName: profileFormData.firstName,
+        middleName: profileFormData.middleName.trim() || undefined,
+        lastName: profileFormData.lastName,
+        gender: profileFormData.gender,
+        birthDate: profileFormData.birthDate,
+        address: profileFormData.address,
+        contactNumber: standardizeTo09(profileFormData.contact),
+        parentName: profileFormData.parentName.trim() || undefined,
+        parentContact: standardizeTo09(profileFormData.parentContact),
+      };
+
+      console.log("Sending update data to API:", updateData);
       await profilesService.updateProfile(authProfile.id, updateData);
       console.log("Profile updated successfully");
 
@@ -249,7 +347,27 @@ export function NavUser({
       toast.success("Profile updated successfully!");
     } catch (error) {
       console.error("Failed to save profile:", error);
-      toast.error("Failed to save profile. Please try again.");
+      let errorMessage = "Failed to save profile. Please try again.";
+
+      // Try to extract error message from API response
+      if ((error as any)?.response?.data?.message) {
+        errorMessage = (error as any).response.data.message;
+      } else if ((error as any)?.response?.data && typeof (error as any).response.data === 'string') {
+        errorMessage = (error as any).response.data;
+      } else if (error instanceof Error) {
+        errorMessage = error.message;
+      }
+
+      // Handle specific database constraint errors
+      if (errorMessage.includes("Duplicate entry") && errorMessage.includes("contact_number")) {
+        errorMessage = "This contact number is already in use by another user. Please use a different contact number.";
+      }
+      if (errorMessage.includes("Duplicate entry") && errorMessage.includes("parent_contact")) {
+        errorMessage = "This parent/guardian contact number is already in use. Please use a different contact number.";
+      }
+
+      console.error("Error details:", errorMessage);
+      toast.error(errorMessage);
     } finally {
       setIsSaving(false);
     }
@@ -260,29 +378,51 @@ export function NavUser({
       let processedValue = value;
 
       // Format contact number as user types
-      if (field === "contactNumber") {
+      if (field === "contact" || field === "parentContact") {
         // Remove all non-digits
-        const digitsOnly = value.replace(/\D/g, "");
+        let digitsOnly = value.replace(/\D/g, "");
 
         // Only keep digits that would form a valid Philippine mobile number
-        if (digitsOnly.length <= 10) {
-          // Format as: 9XX XXX XXXX
+        if (digitsOnly.length <= 11) {
+          // Format as: 09XX XXX XXXX (always start with 09)
+          // Ensure it starts with "09" if it's a valid length for a Philippine mobile number
+          if (digitsOnly.length > 0 && !digitsOnly.startsWith("09")) {
+            if (digitsOnly.startsWith("9")) {
+              digitsOnly = "0" + digitsOnly; // Prepend '0' if starts with '9'
+            } else {
+              // If it doesn't start with '09' or '9', don't try to format it as a Philippine number
+              processedValue = value;
+              setProfileFormData((prev) => ({
+                ...prev,
+                [field]: processedValue,
+              }));
+              // Clear validation error for this field when user starts typing
+              if (validationErrors[field]) {
+                setValidationErrors((prev) => {
+                  const newErrors = { ...prev };
+                  delete newErrors[field];
+                  return newErrors;
+                });
+              }
+              return; // Exit early if not a valid start for PH number
+            }
+          }
           if (digitsOnly.length >= 4) {
-            processedValue = digitsOnly.slice(0, 3) + " " + digitsOnly.slice(3);
+            processedValue = digitsOnly.slice(0, 4) + " " + digitsOnly.slice(4);
           }
           if (digitsOnly.length >= 7) {
             processedValue =
-              digitsOnly.slice(0, 3) +
+              digitsOnly.slice(0, 4) +
               " " +
-              digitsOnly.slice(3, 6) +
+              digitsOnly.slice(4, 7) +
               " " +
-              digitsOnly.slice(6);
+              digitsOnly.slice(7);
           }
           if (digitsOnly.length < 4) {
             processedValue = digitsOnly;
           }
         } else {
-          // Don't allow more than 10 digits
+          // Don't allow more than 11 digits
           return;
         }
       }
@@ -407,8 +547,8 @@ export function NavUser({
                 </div>
               </div>
             ) : (
-              <>
-                <div className="grid gap-4 py-4">
+            <>
+              <div className="grid gap-4 py-4">
                   <div className="grid grid-cols-2 gap-4">
                     <div className="space-y-2">
                       <Label htmlFor="firstName-header">First Name *</Label>
@@ -496,32 +636,75 @@ export function NavUser({
                       </select>
                     </div>
                   </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="contactNumber-header">
-                      Contact Number *
-                    </Label>
-                    <div className="relative">
-                      <span className="absolute left-3 top-1/2 transform -translate-y-1/2 text-sm text-muted-foreground">
-                        +63
-                      </span>
+                  {authUser?.role !== Role.STUDENT && (
+                    <div className="space-y-2">
+                      <Label htmlFor="contact-header">Contact Number *</Label>
                       <Input
-                        id="contactNumber-header"
-                        value={profileFormData.contactNumber}
+                        id="contact-header"
+                        value={profileFormData.contact}
                         onChange={(e) =>
-                          handleInputChange("contactNumber", e.target.value)
+                          handleInputChange("contact", e.target.value)
                         }
-                        placeholder="9XX XXX XXXX"
-                        className={`pl-12 ${
-                          validationErrors.contactNumber ? "border-red-500" : ""
-                        }`}
+                        placeholder="09XX XXX XXXX"
+                        maxLength={13}
+                        className={
+                          validationErrors.contact ? "border-red-500" : ""
+                        }
                       />
+                      {validationErrors.contact && (
+                        <p className="text-sm text-red-500">
+                          {validationErrors.contact}
+                        </p>
+                      )}
                     </div>
-                    {validationErrors.contactNumber && (
-                      <p className="text-sm text-red-500">
-                        {validationErrors.contactNumber}
-                      </p>
-                    )}
-                  </div>
+                  )}
+                  {authUser?.role === Role.STUDENT && (
+                    <>
+                      <div className="space-y-2">
+                        <Label htmlFor="parentName-header">
+                          Parent/Guardian Full Name *
+                        </Label>
+                        <Input
+                          id="parentName-header"
+                          value={profileFormData.parentName}
+                          onChange={(e) =>
+                            handleInputChange("parentName", e.target.value)
+                          }
+                          placeholder="Enter parent/guardian full name"
+                          className={
+                            validationErrors.parentName ? "border-red-500" : ""
+                          }
+                        />
+                        {validationErrors.parentName && (
+                          <p className="text-sm text-red-500">
+                            {validationErrors.parentName}
+                          </p>
+                        )}
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="parentContact-header">
+                          Parent/Guardian Contact *
+                        </Label>
+                        <Input
+                          id="parentContact-header"
+                          value={profileFormData.parentContact}
+                          onChange={(e) =>
+                            handleInputChange("parentContact", e.target.value)
+                          }
+                          placeholder="09XX XXX XXXX"
+                          maxLength={13}
+                          className={`${
+                            validationErrors.parentContact ? "border-red-500" : ""
+                          }`}
+                        />
+                        {validationErrors.parentContact && (
+                          <p className="text-sm text-red-500">
+                            {validationErrors.parentContact}
+                          </p>
+                        )}
+                      </div>
+                    </>
+                  )}
                   <div className="space-y-2">
                     <Label htmlFor="address-header">Address *</Label>
                     <Input
@@ -647,116 +830,157 @@ export function NavUser({
             </div>
           ) : (
             <>
-              <div className="grid gap-4 py-4">
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="firstName">First Name *</Label>
-                    <Input
-                      id="firstName"
-                      value={profileFormData.firstName}
-                      onChange={(e) =>
-                        handleInputChange("firstName", e.target.value)
-                      }
-                      placeholder="Enter first name"
-                      className={
-                        validationErrors.firstName ? "border-red-500" : ""
-                      }
-                    />
-                    {validationErrors.firstName && (
-                      <p className="text-sm text-red-500">
-                        {validationErrors.firstName}
-                      </p>
-                    )}
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="lastName">Last Name *</Label>
-                    <Input
-                      id="lastName"
-                      value={profileFormData.lastName}
-                      onChange={(e) =>
-                        handleInputChange("lastName", e.target.value)
-                      }
-                      placeholder="Enter last name"
-                      className={
-                        validationErrors.lastName ? "border-red-500" : ""
-                      }
-                    />
-                    {validationErrors.lastName && (
-                      <p className="text-sm text-red-500">
-                        {validationErrors.lastName}
-                      </p>
-                    )}
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="middleName">Middle Name (Optional)</Label>
-                  <Input
-                    id="middleName"
-                    value={profileFormData.middleName}
-                    onChange={(e) =>
-                      handleInputChange("middleName", e.target.value)
-                    }
-                    placeholder="Enter middle name"
-                  />
-                </div>
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="birthDate">Birth Date *</Label>
-                    <Input
-                      id="birthDate"
-                      type="date"
-                      value={profileFormData.birthDate}
-                      onChange={(e) =>
-                        handleInputChange("birthDate", e.target.value)
-                      }
-                      className={
-                        validationErrors.birthDate ? "border-red-500" : ""
-                      }
-                    />
-                    {validationErrors.birthDate && (
-                      <p className="text-sm text-red-500">
-                        {validationErrors.birthDate}
-                      </p>
-                    )}
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="gender">Gender</Label>
-                      <select
-                        id="gender"
-                        value={profileFormData.gender}
+                <div className="grid gap-4 py-4">
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="space-y-2">
+                      <Label htmlFor="firstName">First Name *</Label>
+                      <Input
+                        id="firstName"
+                        value={profileFormData.firstName}
                         onChange={(e) =>
-                          handleInputChange("gender", e.target.value)
+                          handleInputChange("firstName", e.target.value)
                         }
-                        className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50">
-                        <option value={Gender.MALE}>Male</option>
-                        <option value={Gender.FEMALE}>Female</option>
-                      </select>
+                        placeholder="Enter first name"
+                        className={
+                          validationErrors.firstName ? "border-red-500" : ""
+                        }
+                      />
+                      {validationErrors.firstName && (
+                        <p className="text-sm text-red-500">
+                          {validationErrors.firstName}
+                        </p>
+                      )}
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="lastName">Last Name *</Label>
+                      <Input
+                        id="lastName"
+                        value={profileFormData.lastName}
+                        onChange={(e) =>
+                          handleInputChange("lastName", e.target.value)
+                        }
+                        placeholder="Enter last name"
+                        className={
+                          validationErrors.lastName ? "border-red-500" : ""
+                        }
+                      />
+                      {validationErrors.lastName && (
+                        <p className="text-sm text-red-500">
+                          {validationErrors.lastName}
+                        </p>
+                      )}
+                    </div>
                   </div>
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="contactNumber">Contact Number *</Label>
-                  <div className="relative">
-                    <span className="absolute left-3 top-1/2 transform -translate-y-1/2 text-sm text-muted-foreground">
-                      +63
-                    </span>
+                  <div className="space-y-2">
+                    <Label htmlFor="middleName">Middle Name (Optional)</Label>
                     <Input
-                      id="contactNumber"
-                      value={profileFormData.contactNumber}
+                      id="middleName"
+                      value={profileFormData.middleName}
                       onChange={(e) =>
-                        handleInputChange("contactNumber", e.target.value)
+                        handleInputChange("middleName", e.target.value)
                       }
-                      placeholder="9XX XXX XXXX"
-                      className={`pl-12 ${
-                        validationErrors.contactNumber ? "border-red-500" : ""
-                      }`}
+                      placeholder="Enter middle name"
                     />
                   </div>
-                  {validationErrors.contactNumber && (
-                    <p className="text-sm text-red-500">
-                      {validationErrors.contactNumber}
-                    </p>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="space-y-2">
+                      <Label htmlFor="birthDate">Birth Date *</Label>
+                      <Input
+                        id="birthDate"
+                        type="date"
+                        value={profileFormData.birthDate}
+                        onChange={(e) =>
+                          handleInputChange("birthDate", e.target.value)
+                        }
+                        className={
+                          validationErrors.birthDate ? "border-red-500" : ""
+                        }
+                      />
+                      {validationErrors.birthDate && (
+                        <p className="text-sm text-red-500">
+                          {validationErrors.birthDate}
+                        </p>
+                      )}
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="gender">Gender</Label>
+                        <select
+                          id="gender"
+                          value={profileFormData.gender}
+                          onChange={(e) =>
+                            handleInputChange("gender", e.target.value)
+                          }
+                          className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50">
+                          <option value={Gender.MALE}>Male</option>
+                          <option value={Gender.FEMALE}>Female</option>
+                        </select>
+                    </div>
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="contact">
+                      Contact Number {authUser?.role !== Role.STUDENT ? "*" : ""}
+                    </Label>
+                    <Input
+                      id="contact"
+                      value={profileFormData.contact}
+                      onChange={(e) =>
+                        handleInputChange("contact", e.target.value)
+                      }
+                      placeholder="09XX XXX XXXX"
+                      maxLength={13}
+                      className={
+                        validationErrors.contact ? "border-red-500" : ""
+                      }
+                    />
+                    {validationErrors.contact && (
+                      <p className="text-sm text-red-500">
+                        {validationErrors.contact}
+                      </p>
+                    )}
+                  </div>
+                  {authUser?.role === Role.STUDENT && (
+                    <>
+                      <div className="space-y-2">
+                        <Label htmlFor="parentName">Parent/Guardian Full Name *</Label>
+                        <Input
+                          id="parentName"
+                          value={profileFormData.parentName}
+                          onChange={(e) =>
+                            handleInputChange("parentName", e.target.value)
+                          }
+                          placeholder="Enter parent/guardian full name"
+                          className={
+                            validationErrors.parentName ? "border-red-500" : ""
+                          }
+                        />
+                        {validationErrors.parentName && (
+                          <p className="text-sm text-red-500">
+                            {validationErrors.parentName}
+                          </p>
+                        )}
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="parentContact">Parent/Guardian Contact *</Label>
+                        <Input
+                          id="parentContact"
+                          value={profileFormData.parentContact}
+                          onChange={(e) =>
+                            handleInputChange("parentContact", e.target.value)
+                          }
+                          placeholder="09XX XXX XXXX"
+                          maxLength={13}
+                          className={`${
+                            validationErrors.parentContact ? "border-red-500" : ""
+                          }`}
+                        />
+                        {validationErrors.parentContact && (
+                          <p className="text-sm text-red-500">
+                            {validationErrors.parentContact}
+                          </p>
+                        )}
+                      </div>
+                    </>
                   )}
-                </div>
                 <div className="space-y-2">
                   <Label htmlFor="address">Address *</Label>
                   <Input

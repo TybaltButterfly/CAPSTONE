@@ -26,6 +26,7 @@ export function LoginForm({
   const [formData, setFormData] = useState<LoginFormData>({
     email: "",
     password: "",
+    rememberMe: false,
   });
   const [showPassword, setShowPassword] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<{
@@ -82,6 +83,7 @@ export function LoginForm({
       await login({
         email: formData.email,
         password: formData.password,
+        rememberMe: formData.rememberMe,
       });
     } catch (error) {
       console.error("Login failed:", error);
@@ -174,6 +176,24 @@ export function LoginForm({
                       {fieldErrors.password}
                     </span>
                   )}
+                </div>
+
+                <div className="flex items-center space-x-2">
+                  <input
+                    id="rememberMe"
+                    name="rememberMe"
+                    type="checkbox"
+                    checked={formData.rememberMe}
+                    onChange={(e) => setFormData((prev) => ({
+                      ...prev,
+                      rememberMe: e.target.checked,
+                    }))}
+                    disabled={authState.isLoading}
+                    className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
+                  />
+                  <Label htmlFor="rememberMe" className="text-sm text-gray-700">
+                    Remember me
+                  </Label>
                 </div>
 
                 <div className="flex flex-col gap-3">

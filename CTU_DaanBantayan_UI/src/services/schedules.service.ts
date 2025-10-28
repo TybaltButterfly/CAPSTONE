@@ -4,8 +4,12 @@ import { CreateScheduleRequest, CreateScheduleByIdRequest, Schedule, UpdateSched
 
 class SchedulesService {
   private getErrorMessage(error: ApiError): string {
-    // Our ApiError exposes: status, message, details
-    // Prefer a specific message from details if available
+    if (error.status === 409) { // Conflict status
+      // For schedule conflicts, return the detailed message
+      return error.message || "Schedule conflict detected";
+    }
+
+    // Check for detailed error message in the response
     if (error.details && typeof error.details === "object") {
       const detailsObj = error.details as Record<string, unknown>;
       if (typeof detailsObj["message"] === "string") {
@@ -15,6 +19,8 @@ class SchedulesService {
         return detailsObj["error"] as string;
       }
     }
+
+    // If no detailed message found, use the main error message
     return error.message || "An unexpected error occurred";
   }
 

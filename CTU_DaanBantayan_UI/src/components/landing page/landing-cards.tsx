@@ -1,5 +1,5 @@
 "use client";
-import React, { JSX } from "react";
+import React, { JSX, useEffect, useState } from "react";
 import { MotionCard } from "../utils/motion-wrapper";
 import {
   AcademicCapIcon,
@@ -10,8 +10,34 @@ import {
   PhoneIcon,
   EnvelopeIcon,
 } from "@heroicons/react/24/solid";
+import { settingsService } from "@/services/settings.service";
+import { SchoolProfile } from "@/types/settings";
 
 export default function LandingCards(): JSX.Element {
+  const [schoolProfile, setSchoolProfile] = useState<SchoolProfile | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const fetchSchoolProfile = async () => {
+      try {
+        const profile = await settingsService.getSchoolProfile();
+        setSchoolProfile(profile);
+      } catch (error) {
+        console.error('Failed to fetch school profile:', error);
+        // Fallback to default values if API fails
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchSchoolProfile();
+  }, []);
+
+  const address = schoolProfile?.address || "Poblacion, Daanbantayan, Cebu";
+  const contactInfo = schoolProfile?.contactInfo || "(032) 123-4567";
+  const email = schoolProfile?.email || "adsm@school.edu.ph";
+  const officeHours = schoolProfile?.officeHours || "Mon–Fri, 7:00 AM – 4:00 PM";
+
   return (
     <section className="py-10 px-4 max-w-7xl mx-auto">
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
@@ -73,25 +99,25 @@ export default function LandingCards(): JSX.Element {
               <li className="flex gap-3 items-start">
                 <MapPinIcon className="w-5 h-5 text-primary" />
                 <div>
-                  <strong>Address:</strong> Poblacion, Daanbantayan, Cebu
+                  <strong>Address:</strong> {address}
                 </div>
               </li>
               <li className="flex gap-3 items-start">
                 <PhoneIcon className="w-5 h-5 text-primary" />
                 <div>
-                  <strong>Phone:</strong> (032) 123-4567
+                  <strong>Phone:</strong> {contactInfo}
                 </div>
               </li>
               <li className="flex gap-3 items-start">
                 <EnvelopeIcon className="w-5 h-5 text-primary" />
                 <div>
-                  <strong>Email:</strong> adsm@school.edu.ph
+                  <strong>Email:</strong> {email}
                 </div>
               </li>
               <li className="flex gap-3 items-start">
                 <ClockIcon className="w-5 h-5 text-primary" />
                 <div>
-                  <strong>Office Hours:</strong> Mon–Fri, 7:00 AM – 4:00 PM
+                  <strong>Office Hours:</strong> {officeHours}
                 </div>
               </li>
             </ul>

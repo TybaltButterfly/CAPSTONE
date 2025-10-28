@@ -1,5 +1,5 @@
 "use client";
-import React, { JSX } from "react";
+import React, { JSX, useEffect, useState } from "react";
 import Image from "next/image";
 import {
   MotionCTA,
@@ -9,8 +9,32 @@ import {
 } from "../utils/motion-wrapper";
 import LandingCards from "./landing-cards";
 import Link from "next/link";
+import { settingsService } from "@/services/settings.service";
+import { SchoolProfile } from "@/types/settings";
 
 export default function LandingPage(): JSX.Element {
+  const [schoolProfile, setSchoolProfile] = useState<SchoolProfile | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const fetchSchoolProfile = async () => {
+      try {
+        const profile = await settingsService.getSchoolProfile();
+        setSchoolProfile(profile);
+      } catch (error) {
+        console.error('Failed to fetch school profile:', error);
+        // Fallback to default values if API fails
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchSchoolProfile();
+  }, []);
+
+  const schoolName = schoolProfile?.name || "Academia de San Martin";
+  const logoUrl = schoolProfile?.logoUrl || "/logoadsm-removebg-preview.png";
+
   return (
     <main
       style={{
@@ -29,14 +53,14 @@ export default function LandingPage(): JSX.Element {
         />
         <MotionForText className="relative z-10 px-6 py-24 max-w-6xl text-white text-center flex flex-col items-center gap-3 sm:gap-3 md:gap-4 lg:gap-5 xl:gap-6">
           <Image
-            src="/logoadsm-removebg-preview.png"
-            alt="Academia de San Martin logo"
+            src={logoUrl}
+            alt={`${schoolName} logo`}
             width={176}
             height={176}
             className="h-28 sm:h-35 md:h-36 lg:h-40 xl:h-44 w-auto max-w-[95%]"
           />
           <h1 className="text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-bold leading-snug drop-shadow-sm">
-            Academia de San Martin
+            {schoolName}
           </h1>
 
           <p className="max-w-3xl mx-auto text-base sm:text-lg md:text-xl text-blue-50/90 leading-relaxed">
