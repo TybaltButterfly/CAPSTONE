@@ -24,6 +24,7 @@ class JwtAuthenticationFilter(
         "/api/otp/verification",
         "/api/otp",
         "/api/users/reset-password",
+        "/api/school-profile",
         "/swagger-ui",
         "/v3/api-docs"
     )
