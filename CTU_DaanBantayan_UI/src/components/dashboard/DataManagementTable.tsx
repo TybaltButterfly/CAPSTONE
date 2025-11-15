@@ -84,7 +84,7 @@ export interface DataManagementTableProps {
   description: string;
   data: BaseItem[];
   columns: TableColumn[];
-  formFields: FormField[] | ((isEdit: boolean, item?: BaseItem) => FormField[]);
+  formFields: FormField[] | ((isEdit: boolean, item?: BaseItem, formData?: Record<string, unknown>) => FormField[]);
   filterOptions?: FilterOption[];
   onAdd?: (item: Omit<BaseItem, "id">) => void | Promise<void>;
   onEdit?: (id: string | number, item: Partial<BaseItem>) => void | Promise<void>;
@@ -179,7 +179,7 @@ export function DataManagementTable({
 
   // Helper function to get form fields array
   const getFormFields = (): FormField[] => {
-    return typeof formFields === 'function' ? formFields(isEditMode, editingItem ? items.find(item => item.id === editingItem) : undefined) : formFields;
+    return typeof formFields === 'function' ? formFields(isEditMode, editingItem ? items.find(item => item.id === editingItem) : undefined, formData) : formFields;
   };
   const [deletingItemIds, setDeletingItemIds] = useState<Set<string | number>>(
     new Set()

@@ -34,9 +34,7 @@ export function LoginForm({
     password?: string;
   }>({});
 
-  if (authState.isAuthenticated && !authState.isLoading) {
-    return <RedirectLoading text="Redirecting to dashboard..." />;
-  }
+
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;
@@ -183,6 +181,7 @@ export function LoginForm({
                     id="rememberMe"
                     name="rememberMe"
                     type="checkbox"
+                    title="Remember me"
                     checked={formData.rememberMe}
                     onChange={(e) => setFormData((prev) => ({
                       ...prev,

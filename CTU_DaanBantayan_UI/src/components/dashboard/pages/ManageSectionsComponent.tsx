@@ -96,15 +96,32 @@ export function ManageSectionsComponent() {
 
   // Load sections and advisers function - used for initial load and refresh
   const loadSections = async () => {
+    // Add timeout to prevent infinite loading
+    const timeoutId = setTimeout(() => {
+      console.warn("⚠️ Loading timeout reached, stopping loading state");
+      setIsLoading(false);
+      setError("Loading timed out. Please check your connection and try again.");
+    }, 30000); // 30 second timeout
+
     try {
       setIsLoading(true);
       setError(null);
       console.log("🔄 Loading sections data...");
 
-      // Fetch sections and teachers in parallel
+      // Fetch sections and teachers in parallel with individual timeouts
       const [sectionsResponse, teachersResponse] = await Promise.all([
-        sectionsService.getAllSections(),
-        usersService.getAllSystemUsers({ role: Role.TEACHER, size: 1000 }),
+        Promise.race([
+          sectionsService.getAllSections(),
+          new Promise((_, reject) =>
+            setTimeout(() => reject(new Error("Sections API timeout")), 15000)
+          ),
+        ]),
+        Promise.race([
+          usersService.getAllSystemUsers({ role: Role.TEACHER, size: 1000 }),
+          new Promise<unknown>((_, reject) =>
+            setTimeout(() => reject(new Error("Users API timeout")), 15000)
+          ),
+        ]),
       ]);
 
       // Transform API sections to component sections
@@ -205,8 +222,8 @@ export function ManageSectionsComponent() {
       );
 
       // Transform teachers to adviser options
-      const teachersArray = Array.isArray(teachersResponse.content) ? teachersResponse.content : [];
-      const adviserOptions = teachersArray.map((teacher) => {
+      const teachersArray = Array.isArray((teachersResponse as any).content) ? (teachersResponse as any).content : [];
+      const adviserOptions = teachersArray.map((teacher: any) => {
         // Use profile name if available, otherwise fallback to email
         const displayName = teacher.profile
           ? `${teacher.profile.firstName} ${teacher.profile.lastName}`.trim()
@@ -216,6 +233,9 @@ export function ManageSectionsComponent() {
           name: displayName,
         };
       });
+
+      // Clear the timeout since we succeeded
+      clearTimeout(timeoutId);
 
       setSections(transformedSections);
       setAdvisers(adviserOptions);

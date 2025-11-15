@@ -269,11 +269,60 @@ export function DashboardHomeComponent() {
   // Fetch dashboard data on component mount
   useEffect(() => {
     const fetchDashboardData = async () => {
+      // Add timeout to prevent infinite loading
+      const timeoutId = setTimeout(() => {
+        console.warn("⚠️ Dashboard loading timeout reached, using dummy data");
+        setIsLoading(false);
+        setError("Loading timed out. Using cached data.");
+        // Use dummy data when timeout occurs
+        const dummyData: DashboardData = {
+          stats: {
+            totalStudents: 150,
+            totalTeachers: 12,
+            totalSections: 8,
+            totalSubjects: 25,
+            assignedLoads: 45,
+            pendingLoads: 8,
+          },
+          subjectsOverview: subjectsOverview.map((item) => ({
+            ...item,
+            id: item.id.toString(),
+          })),
+          teacherLoadsOverview: teacherLoadsOverview.map((item) => ({
+            ...item,
+            id: item.id.toString(),
+          })),
+          sectionsOverview: sectionsOverview.map((item) => ({
+            id: item.id.toString(),
+            section: item.section,
+            grade: item.section.includes("7")
+              ? "Grade 7"
+              : item.section.includes("8")
+              ? "Grade 8"
+              : "Grade 9",
+            adviser: item.adviser,
+            students: item.students,
+            status: "Active",
+          })),
+          subjectsByGrade: subjectsPerGradeData,
+          studentsPerSection: studentsPerSectionData,
+          teacherLoadStatus: teacherLoadStatusData,
+        };
+        setDashboardData(dummyData);
+      }, 15000); // 15 second timeout for dashboard
+
       try {
         setIsLoading(true);
         setError(null);
+        console.log("🔄 Loading dashboard data...");
+
         const apiData = await dashboardService.getAllDashboardData();
+
+        // Clear the timeout since we succeeded
+        clearTimeout(timeoutId);
+
         setDashboardData(apiData);
+        console.log("✅ Dashboard data loaded successfully");
       } catch (error) {
         console.warn("API unavailable, using dummy data:", error);
         // Use dummy data when API fails
