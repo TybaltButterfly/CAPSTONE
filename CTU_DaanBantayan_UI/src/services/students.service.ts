@@ -162,8 +162,8 @@ class StudentsService {
       errors.push("Invalid grade level");
     }
 
-    if (data.section && !data.section.match(/^\d+-[A-Z]$/)) {
-      errors.push("Invalid section format (should be like '7-A')");
+    if (data.section && !data.section.match(/^\d+-[A-Za-z]+$/)) {
+      errors.push("Invalid section format (should be like '7-A' or '7-Alpha')");
     }
 
     return {

@@ -33,6 +33,8 @@ export function LoginForm({
     password?: string;
   }>({});
 
+
+
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;
     setFormData((prev) => ({
@@ -178,6 +180,7 @@ export function LoginForm({
                     id="rememberMe"
                     name="rememberMe"
                     type="checkbox"
+                    title="Remember me"
                     checked={formData.rememberMe}
                     onChange={(e) => setFormData((prev) => ({
                       ...prev,

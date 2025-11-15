@@ -52,7 +52,7 @@ const userColumns: TableColumn[] = [
 ];
 
 // Form fields configuration
-const getUserFormFields = (sections: Section[], isEdit: boolean = false, item?: BaseItem): FormField[] => {
+const getUserFormFields = (sections: Section[], isEdit: boolean = false, item?: BaseItem, formData?: Record<string, unknown>): FormField[] => {
   const fields: FormField[] = [
     {
       key: "name",
@@ -80,7 +80,8 @@ const getUserFormFields = (sections: Section[], isEdit: boolean = false, item?: 
   }
 
   // Section field only for students (grade level is derived from section)
-  const isStudent = !isEdit || (isEdit && item && (item as User).role === "STUDENT");
+  const selectedRole = isEdit ? (item as User)?.role : (formData?.role as string);
+  const isStudent = selectedRole === "STUDENT";
   if (isStudent) {
     fields.push({
       key: "section",
@@ -841,7 +842,7 @@ setUsers(transformedUsers);
         description="Add, edit, and manage system users including students, teachers, and admins."
         data={users}
         columns={userColumns}
-        formFields={(isEdit: boolean, item?: BaseItem) => getUserFormFields(sections, isEdit, item)}
+        formFields={(isEdit: boolean, item?: BaseItem, formData?: Record<string, unknown>) => getUserFormFields(sections, isEdit, item, formData)}
         filterOptions={getUserFilterOptions(sections)}
         onAdd={handleAddUser}
         onEdit={handleEditUser}
