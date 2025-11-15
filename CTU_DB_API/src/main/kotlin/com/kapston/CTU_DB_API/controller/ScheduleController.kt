@@ -99,4 +99,16 @@ class ScheduleController(
 
         return ResponseEntity.ok(result)
     }
+
+    @GetMapping("/teacher/{teacherId}/quarter")
+    fun getTeacherSchedulesByQuarter(
+        @CookieValue("jwt") jwt: String,
+        @PathVariable teacherId: UUID,
+        @RequestParam(required = false) quarter: String?
+    ): ResponseEntity<List<ScheduleResponse>> {
+        jwtUtils.validateAccessToken(jwt)
+        val schedules = scheduleService.getTeacherSchedulesByQuarter(teacherId, quarter)
+
+        return ResponseEntity.ok(schedules)
+    }
 }

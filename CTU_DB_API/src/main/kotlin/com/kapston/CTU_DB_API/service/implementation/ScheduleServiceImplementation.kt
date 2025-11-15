@@ -17,6 +17,7 @@ import com.kapston.CTU_DB_API.repository.ScheduleRepository
 import com.kapston.CTU_DB_API.repository.SectionRepository
 import com.kapston.CTU_DB_API.repository.SubjectRepository
 import com.kapston.CTU_DB_API.service.abstraction.ScheduleService
+import com.kapston.CTU_DB_API.service.abstraction.SettingsService
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.LocalDateTime
@@ -28,7 +29,8 @@ class ScheduleServiceImplementation(
     private val scheduleRepository: ScheduleRepository,
     private val profileRepository: ProfileRepository,
     private val subjectRepository: SubjectRepository,
-    private val sectionRepository: SectionRepository
+    private val sectionRepository: SectionRepository,
+    private val settingsService: SettingsService
 ) : ScheduleService {
 
     private fun formatTime(time: LocalDateTime): String {
@@ -196,14 +198,7 @@ class ScheduleServiceImplementation(
                 scheduleRequest.endTime
             )
 
-            // Log any overlapping schedules for monitoring
-            if (timeSlotConflicts.isNotEmpty()) {
-                val conflict = timeSlotConflicts.first()
-                println("Warning: Time slot overlap detected on ${scheduleRequest.days} at " +
-                       "${formatTime(scheduleRequest.startTime)}-${formatTime(scheduleRequest.endTime)} with " +
-                       "existing schedule: ${conflict.subject.name} (${conflict.teacher.firstName} ${conflict.teacher.lastName})"
-                )
-            }
+            // Time slot conflicts are handled by validation logic above
 
             // Create the schedule entity
             val scheduleEntity = ScheduleEntity(
@@ -471,5 +466,27 @@ class ScheduleServiceImplementation(
                 else -> throw ScheduleSaveError("Failed to delete schedule: ${e.message}")
             }
         }
+    }
+
+    @Transactional(readOnly = true)
+    override fun getTeacherSchedules(teacherId: UUID): List<ScheduleResponse> {
+        val scheduleEntities = scheduleRepository.findTeacherSchedules(teacherId)
+        return scheduleEntities.map { ScheduleResponse.fromEntity(it) }
+    }
+
+    @Transactional(readOnly = true)
+    override fun getTeacherSchedulesByQuarter(teacherId: UUID, quarter: String?): List<ScheduleResponse> {
+        val effectiveQuarter = quarter ?: settingsService.getActiveQuarter()?.quarter?.name
+
+        if (effectiveQuarter == null) {
+            return emptyList()
+        }
+
+        // Get custom months for the active quarter
+        val activeQuarter = settingsService.getActiveQuarter()
+        val customMonths = activeQuarter?.customMonths?.takeIf { it.isNotEmpty() }
+
+        val scheduleEntities = scheduleRepository.findTeacherSchedulesByQuarter(teacherId, effectiveQuarter, customMonths)
+        return scheduleEntities.map { ScheduleResponse.fromEntity(it) }
     }
 }

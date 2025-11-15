@@ -158,4 +158,40 @@ interface ScheduleRepository: JpaRepository<ScheduleEntity, UUID> {
         startTime: LocalDateTime,
         endTime: LocalDateTime
     ): Boolean
+
+    @Query("""
+        SELECT s FROM ScheduleEntity s
+        LEFT JOIN FETCH s.teacher
+        LEFT JOIN FETCH s.subject
+        LEFT JOIN FETCH s.section
+        WHERE s.teacher.id = :teacherId
+        ORDER BY s.days, s.startTime
+    """)
+    fun findTeacherSchedules(teacherId: UUID): List<ScheduleEntity>
+
+    @Query("""
+        SELECT s FROM ScheduleEntity s
+        LEFT JOIN FETCH s.teacher
+        LEFT JOIN FETCH s.subject
+        LEFT JOIN FETCH s.section
+        WHERE s.teacher.id = :teacherId
+        AND (:quarter IS NULL OR EXISTS (
+            SELECT 1 FROM SchoolYearQuarter q
+            WHERE q.schoolYear.id = (
+                SELECT sy.id FROM SchoolYear sy WHERE sy.isActive = true
+            )
+            AND q.quarter = :quarter
+            AND CAST(s.startTime AS LocalDate) >= q.startDate
+            AND CAST(s.endTime AS LocalDate) <= q.endDate
+            AND (:customMonths IS NULL OR
+                 MONTH(s.startTime) IN :customMonths OR
+                 MONTH(s.endTime) IN :customMonths)
+        ))
+        ORDER BY s.days, s.startTime
+    """)
+    fun findTeacherSchedulesByQuarter(
+        teacherId: UUID,
+        quarter: String?,
+        customMonths: Set<Int>?
+    ): List<ScheduleEntity>
 }

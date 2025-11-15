@@ -13,6 +13,14 @@ interface SchoolYearRepository : JpaRepository<SchoolYear, Long> {
 }
 
 @Repository
+interface SchoolYearQuarterRepository : JpaRepository<SchoolYearQuarter, Long> {
+    fun findBySchoolYearId(schoolYearId: Long): List<SchoolYearQuarter>
+    fun findByStatus(status: QuarterStatus): List<SchoolYearQuarter>
+    fun findBySchoolYearIdAndQuarter(schoolYearId: Long, quarter: Quarter): SchoolYearQuarter?
+    fun findFirstByStatusOrderByCreatedAtDesc(status: QuarterStatus): SchoolYearQuarter?
+}
+
+@Repository
 interface SchoolProfileRepository : JpaRepository<SchoolProfile, Long> {
     fun findFirstByOrderByUpdatedAtDesc(): SchoolProfile?
 }

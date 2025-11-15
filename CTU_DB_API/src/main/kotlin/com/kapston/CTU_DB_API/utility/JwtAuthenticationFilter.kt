@@ -24,6 +24,10 @@ class JwtAuthenticationFilter(
         "/api/otp/verification",
         "/api/otp",
         "/api/users/reset-password",
+        "/api/school-profile",
+        "/api/school-year",
+        "/api/school-year/active-quarter",
+        "/api/welcome",
         "/swagger-ui",
         "/v3/api-docs"
     )
@@ -38,30 +42,38 @@ class JwtAuthenticationFilter(
         response: HttpServletResponse,
         filterChain: FilterChain
     ) {
+        val filterStartTime = System.currentTimeMillis()
         try {
             val jwt = extractJwtFromCookie(request)
 
             jwt
                 ?.takeIf { SecurityContextHolder.getContext().authentication == null }
                 ?.let {
-                    authenticationService.validateAccessToken(it)
+                    val tokenValidationStart = System.currentTimeMillis()
+                    val isValid = authenticationService.validateAccessToken(it)
+                    val tokenValidationTime = System.currentTimeMillis() - tokenValidationStart
+                    // Performance logging removed for production
 
-                    // Extract user ID and role from JWT
-                    val userId = jwtUtils.getUserIdFromToken(it)
-                    val role = jwtUtils.getRoleFromToken(it) // We'll need to add this method
+                    if (isValid) {
+                        // Extract user ID and role from JWT
+                        val userId = jwtUtils.getUserIdFromToken(it)
+                        val role = jwtUtils.getRoleFromToken(it)
 
-                    // Create authorities based on role
-                    val authorities = listOf(SimpleGrantedAuthority("ROLE_${role}"))
+                        // Create authorities based on role
+                        val authorities = listOf(SimpleGrantedAuthority("ROLE_${role}"))
 
-                    val authToken = UsernamePasswordAuthenticationToken(
-                        userId, // principal is now userId instead of JWT
-                        null,
-                        authorities
-                    )
+                        val authToken = UsernamePasswordAuthenticationToken(
+                            userId, // principal is now userId instead of JWT
+                            null,
+                            authorities
+                        )
 
-                    authToken.details = WebAuthenticationDetailsSource().buildDetails(request)
+                        authToken.details = WebAuthenticationDetailsSource().buildDetails(request)
 
-                    SecurityContextHolder.getContext().authentication = authToken
+                        SecurityContextHolder.getContext().authentication = authToken
+
+                        // Performance logging removed for production
+                    }
                 }
         } catch (e: UnauthorizedException) {
             throw e

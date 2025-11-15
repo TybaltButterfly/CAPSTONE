@@ -49,19 +49,15 @@ class ProfileServiceImplementation(
 
             return "Profile saved with ID: ${savedProfile.id}"
         } catch (e: DataAccessException) {
-            // Log the detailed exception for debugging
-            println("❌ Database error while saving profile: ${e.message}")
-            e.printStackTrace()
-            
             // Provide more specific error message based on the cause
             val errorMessage = when {
-                e.cause?.message?.contains("duplicate") == true -> 
+                e.cause?.message?.contains("duplicate") == true ->
                     "Profile already exists for this user"
-                e.cause?.message?.contains("constraint") == true -> 
+                e.cause?.message?.contains("constraint") == true ->
                     "Invalid profile data - missing required fields"
                 else -> "Database error while saving profile: ${e.message}"
             }
-            
+
             throw RuntimeException(errorMessage)
         }
     }

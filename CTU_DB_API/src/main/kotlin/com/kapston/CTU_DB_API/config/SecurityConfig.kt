@@ -32,26 +32,7 @@ class SecurityConfig(
 
 
 
-    @Bean
-    fun corsFilter(): CorsFilter {
-        val config = CorsConfiguration()
-        config.allowCredentials = true
-        config.addAllowedOrigin("http://localhost:3000")
-        config.addAllowedHeader("*")
-        config.addAllowedMethod("OPTIONS")
-        config.addAllowedMethod("GET")
-        config.addAllowedMethod("POST")
-        config.addAllowedMethod("PUT")
-        config.addAllowedMethod("DELETE")
-        config.addExposedHeader("Access-Control-Allow-Origin")
-        config.addExposedHeader("Access-Control-Allow-Credentials")
-        config.maxAge = 3600L
 
-        val source = UrlBasedCorsConfigurationSource()
-        source.registerCorsConfiguration("/**", config)
-
-        return CorsFilter(source)
-    }
 
     @Bean
     fun filterChain(http: HttpSecurity): SecurityFilterChain =
@@ -61,15 +42,17 @@ class SecurityConfig(
             .sessionManagement { it.sessionCreationPolicy(SessionCreationPolicy.STATELESS) }
             .authorizeHttpRequests {
                 it
+                    .requestMatchers(HttpMethod.OPTIONS, "/api/**").permitAll()
                     .requestMatchers(HttpMethod.POST, "/api/auth/session").permitAll()
                     .requestMatchers(HttpMethod.POST, "/api/otp/verification").permitAll()
                     .requestMatchers(HttpMethod.POST, "/api/otp").permitAll()
                     .requestMatchers(HttpMethod.POST, "/api/users/reset-password").permitAll()
-                    .requestMatchers(HttpMethod.GET, "/api/school-year").permitAll()
-                    .requestMatchers(HttpMethod.GET, "/api/school-year/active").permitAll()
+                    .requestMatchers(HttpMethod.GET, "/api/school-year/**").permitAll()
                     .requestMatchers(HttpMethod.POST, "/api/school-year").permitAll()
+                    .requestMatchers(HttpMethod.PATCH, "/api/school-year/*/activate").permitAll()
                     .requestMatchers(HttpMethod.PATCH, "/api/school-year/*/archive").permitAll()
                     .requestMatchers(HttpMethod.GET, "/api/school-profile").permitAll()
+                    .requestMatchers(HttpMethod.GET, "/api/health/**").permitAll()
                     .requestMatchers(
                         "/swagger-ui/**",
                         "/swagger-ui.html",

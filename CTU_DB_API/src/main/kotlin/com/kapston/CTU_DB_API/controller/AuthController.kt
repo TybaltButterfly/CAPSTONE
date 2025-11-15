@@ -11,6 +11,7 @@ import jakarta.validation.Valid
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.CookieValue
+import org.springframework.web.bind.annotation.CrossOrigin
 import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PostMapping
@@ -22,6 +23,7 @@ import java.util.UUID
 
 @RestController
 @RequestMapping("/api/auth")
+@CrossOrigin(origins = ["http://localhost:3000"], allowCredentials = "true")
 class AuthController(
     private val userService: UserService,
     private val cookieUtils: CookieUtils,

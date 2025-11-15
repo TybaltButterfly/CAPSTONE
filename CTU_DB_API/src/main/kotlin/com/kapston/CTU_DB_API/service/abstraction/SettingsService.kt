@@ -11,6 +11,16 @@ interface SettingsService {
     fun archiveSchoolYear(id: Long): SchoolYear
     fun deleteSchoolYear(id: Long)
 
+    // School Year Quarter Management
+    fun getActiveQuarter(): SchoolYearQuarter?
+    fun getQuartersBySchoolYear(schoolYearId: Long): List<SchoolYearQuarter>
+    fun createQuarter(quarter: SchoolYearQuarter): SchoolYearQuarter
+    fun activateQuarter(id: Long): SchoolYearQuarter
+    fun closeQuarter(id: Long): SchoolYearQuarter
+    fun updateQuarterStatus(id: Long, status: QuarterStatus): SchoolYearQuarter
+    fun updateQuarterMonths(id: Long, customMonths: Set<Int>): SchoolYearQuarter
+    fun getCurrentQuarterMonths(): Set<Int>?
+
     // School Profile Management
     fun getSchoolProfile(): SchoolProfile
     fun updateSchoolProfile(profile: SchoolProfile): SchoolProfile

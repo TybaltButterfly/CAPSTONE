@@ -40,27 +40,17 @@ class UserController(
         @CookieValue("jwt") jwt: String,
         @Valid @RequestBody user: RegisterRequest
     ): ResponseEntity<String> {
-        println("👤 User registration request received:")
-        println("   - Email: ${user.email}")
-        println("   - Role: ${user.role}")
-        println("   - JWT Token present: ${jwt.isNotBlank()}")
-        println("   - Request Method: ${request.method}")
-        println("   - Request Path: ${request.requestURI}")
-
         try {
             // Validate JWT token
             jwtUtils.validateAccessToken(jwt)
-            println("✅ JWT token validated successfully")
 
             // Validate request data
             if (user.email.isBlank()) {
-                println("❌ Validation failed: Email is required")
                 return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                     .body("Email is required and cannot be empty")
             }
 
             if (user.password.isBlank()) {
-                println("❌ Validation failed: Password is required")
                 return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                     .body("Password is required and cannot be empty")
             }
@@ -68,17 +58,11 @@ class UserController(
             val hashPass = user.password.hashPassword()
             val hashedUser = RegisterRequest(email = user.email, password = hashPass, role = user.role)
 
-
-            println("🔐 Creating user with hashed password...")
             val userResponse = userService.create(hashedUser)
 
-            println("✅ User created successfully: $userResponse")
             return ResponseEntity.status(HttpStatus.CREATED).body(userResponse)
 
         } catch (e: Exception) {
-            println("❌ User registration failed: ${e.message}")
-            println("❌ Error type: ${e.javaClass.simpleName}")
-
             // Re-throw the exception to be handled by GlobalExceptionHandler
             throw e
         }

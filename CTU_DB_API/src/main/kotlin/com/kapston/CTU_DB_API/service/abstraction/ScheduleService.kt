@@ -14,4 +14,6 @@ interface ScheduleService {
     fun updateSchedule(id: UUID, scheduleRequest: ScheduleRequest): ScheduleResponse
     fun updateScheduleByIds(id: UUID, scheduleRequest: UpdateScheduleByIdRequest): ScheduleResponse
     fun deleteSchedule(id: UUID): String
+    fun getTeacherSchedules(teacherId: UUID): List<ScheduleResponse>
+    fun getTeacherSchedulesByQuarter(teacherId: UUID, quarter: String?): List<ScheduleResponse>
 }

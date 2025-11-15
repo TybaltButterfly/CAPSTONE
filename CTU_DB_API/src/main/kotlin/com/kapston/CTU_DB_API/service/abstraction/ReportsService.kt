@@ -18,6 +18,7 @@ interface ReportsService {
 
     // Teacher Load Reports
     fun getTeacherLoadReport(year: Int?, teacherId: UUID?): List<TeacherLoadReportResponse>
+    fun getTeacherLoadReportByQuarter(year: Int?, quarter: String?, teacherId: UUID?): List<TeacherLoadReportResponse>
 
     // Usage Statistics
     fun getUsageStats(period: String): UsageStatsResponse
