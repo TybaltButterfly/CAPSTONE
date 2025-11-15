@@ -15,12 +15,13 @@ import { cn } from "@/lib/utils";
 import { attendanceService } from "@/services/attendance.service";
 import { enrollmentService, EnrolledStudentResponse } from "@/services/enrollment.service";
 import { AttendanceStatus, AttendanceRecord, BulkAttendanceRequest } from "@/types/attendance";
-import { ScheduleResponse } from "@/types/api";
+import { ScheduleResponse, Quarter } from "@/types/api";
 import { useAuth } from "@/contexts/auth.context";
 import { toast } from "sonner";
 
 interface AttendanceComponentProps {
   selectedSchedule: ScheduleResponse | null;
+  selectedQuarter?: Quarter;
 }
 
 interface StudentAttendance {
@@ -30,7 +31,7 @@ interface StudentAttendance {
   existingRecord?: AttendanceRecord;
 }
 
-export default function AttendanceComponent({ selectedSchedule }: AttendanceComponentProps) {
+export default function AttendanceComponent({ selectedSchedule, selectedQuarter }: AttendanceComponentProps) {
   const { user } = useAuth();
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
   const [students, setStudents] = useState<StudentAttendance[]>([]);

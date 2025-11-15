@@ -43,3 +43,27 @@ export interface BackupPoint {
   status: 'COMPLETED' | 'IN_PROGRESS' | 'FAILED';
   filePath?: string;
 }
+
+export interface SchoolYearQuarter {
+  id: number;
+  schoolYear: SchoolYear;
+  quarter: 'Q1' | 'Q2' | 'Q3' | 'Q4';
+  startDate: string;
+  endDate: string;
+  status: 'UPCOMING' | 'ACTIVE' | 'CLOSED';
+  customMonths: number[];
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface ActiveQuarterResponse {
+  schoolYear: string;
+  activeQuarter: 'Q1' | 'Q2' | 'Q3' | 'Q4';
+  quarterDetails: {
+    id: number;
+    startDate: string;
+    endDate: string;
+    status: string;
+  };
+  customMonths?: number[];
+}

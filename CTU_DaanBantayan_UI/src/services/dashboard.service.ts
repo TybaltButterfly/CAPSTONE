@@ -267,6 +267,9 @@ class DashboardService {
     studentsPerSection: StudentsPerSectionData[];
     teacherLoadStatus: TeacherLoadStatusData[];
   }> {
+    const startTime = performance.now();
+    console.log("⏱️ DASHBOARD_DATA_START: Starting dashboard data fetch");
+
     try {
       const [
         stats,
@@ -286,6 +289,9 @@ class DashboardService {
         this.getTeacherLoadStatusData(),
       ]);
 
+      const endTime = performance.now();
+      console.log(`⏱️ DASHBOARD_DATA_COMPLETE: All dashboard data fetched in ${(endTime - startTime).toFixed(2)}ms`);
+
       return {
         stats,
         subjectsOverview,
@@ -296,6 +302,8 @@ class DashboardService {
         teacherLoadStatus,
       };
     } catch (error) {
+      const endTime = performance.now();
+      console.error(`⏱️ DASHBOARD_DATA_ERROR: Failed after ${(endTime - startTime).toFixed(2)}ms`, error);
       throw new Error("Failed to get dashboard data");
     }
   }

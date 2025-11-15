@@ -1,6 +1,9 @@
+"use client";
+
 import { createContext, useContext, useEffect, useState } from 'react';
 import { settingsService } from '@/services/settings.service';
 import { SchoolYear, SchoolProfile, SecuritySettings, NotificationTemplate, BackupPoint } from '@/types/settings';
+import { useQuarterUpdates } from '@/hooks/useQuarterUpdates';
 
 interface SettingsContextType {
   schoolYear: SchoolYear | null;
@@ -12,6 +15,8 @@ interface SettingsContextType {
   loading: boolean;
   error: string | null;
   refreshSettings: () => Promise<void>;
+  activeQuarter: any;
+  quarterUpdateMessage: string | null;
 }
 
 const SettingsContext = createContext<SettingsContextType | undefined>(undefined);
@@ -25,6 +30,12 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
   const [backups, setBackups] = useState<BackupPoint[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [quarterUpdateMessage, setQuarterUpdateMessage] = useState<string | null>(null);
+
+  const { quarters, lastUpdate } = useQuarterUpdates();
+
+  // Get the active quarter from the quarters map
+  const activeQuarter = Array.from(quarters.values()).find(q => q.status === 'ACTIVE');
 
   const refreshSettings = async () => {
     try {
@@ -64,6 +75,15 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
     refreshSettings();
   }, []);
 
+  // Show quarter update message when quarter changes
+  useEffect(() => {
+    if (lastUpdate) {
+      setQuarterUpdateMessage(`Quarter updated at ${lastUpdate.toLocaleTimeString()}`);
+      const timer = setTimeout(() => setQuarterUpdateMessage(null), 5000);
+      return () => clearTimeout(timer);
+    }
+  }, [lastUpdate]);
+
   return (
     <SettingsContext.Provider
       value={{
@@ -75,7 +95,9 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
         backups,
         loading,
         error,
-        refreshSettings
+        refreshSettings,
+        activeQuarter,
+        quarterUpdateMessage
       }}
     >
       {children}

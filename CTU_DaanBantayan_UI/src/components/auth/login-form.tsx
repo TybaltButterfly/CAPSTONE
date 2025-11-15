@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import {
@@ -33,10 +32,6 @@ export function LoginForm({
     email?: string;
     password?: string;
   }>({});
-
-  if (authState.isAuthenticated && !authState.isLoading) {
-    return <RedirectLoading text="Redirecting to dashboard..." />;
-  }
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;

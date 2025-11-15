@@ -51,13 +51,19 @@ class ApiClient {
 
     this.axiosInstance.interceptors.request.use(
       (config) => {
-        console.log("🔍 API Request Debug:", {
-          url: config.url,
-          method: config.method?.toUpperCase(),
-          headers: config.headers,
-          withCredentials: config.withCredentials,
-          data: config.data,
-        });
+        const isAuthEndpoint =
+          config.url?.includes("/auth/") ||
+          config.url?.includes("/profiles/me");
+
+        if (!isAuthEndpoint) {
+          console.log("🔍 API Request Debug:", {
+            url: config.url,
+            method: config.method?.toUpperCase(),
+            headers: config.headers,
+            withCredentials: config.withCredentials,
+            data: config.data,
+          });
+        }
         return config;
       },
       (error) => {

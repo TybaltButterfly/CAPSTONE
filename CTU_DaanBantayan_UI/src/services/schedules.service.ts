@@ -115,6 +115,25 @@ class SchedulesService {
       throw new Error("Failed to delete schedule");
     }
   }
+
+  async getTeacherSchedulesByQuarter(teacherId: string, quarter?: string): Promise<ScheduleResponse[]> {
+    try {
+      const params = new URLSearchParams();
+      if (quarter) {
+        params.append("quarter", quarter);
+      }
+      const response = await apiClient.get<ScheduleResponse[]>(
+        `/api/schedules/teacher/${teacherId}/quarter?${params}`,
+        {}
+      );
+      return response.data;
+    } catch (error) {
+      if (error instanceof ApiError) {
+        throw new Error(this.getErrorMessage(error));
+      }
+      throw new Error("Failed to fetch teacher schedules by quarter");
+    }
+  }
 }
 
 export const schedulesService = new SchedulesService();

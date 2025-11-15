@@ -1,6 +1,6 @@
 import { apiClient } from '@/lib/api-client';
 
-import { SchoolYear, SchoolProfile, SecuritySettings, NotificationTemplate, BackupPoint } from '@/types/settings';
+import { SchoolYear, SchoolProfile, SecuritySettings, NotificationTemplate, BackupPoint, ActiveQuarterResponse, SchoolYearQuarter } from '@/types/settings';
 
 class SettingsService {
   // School Year Management
@@ -10,18 +10,38 @@ class SettingsService {
   }
 
   async getActiveSchoolYear(): Promise<SchoolYear | null> {
-    const { data } = await apiClient.get<SchoolYear>('/api/school-year/active');
-    return data;
+    try {
+      const { data } = await apiClient.get<SchoolYear>('/api/school-year/active');
+      return data;
+    } catch (error) {
+      console.warn('Failed to fetch active school year, returning null:', error);
+      return null;
+    }
   }
 
   async createSchoolYear(schoolYear: Omit<SchoolYear, 'id'>): Promise<SchoolYear> {
-    const { data } = await apiClient.post<SchoolYear>('/api/school-year', schoolYear);
-    return data;
+    const { data } = await apiClient.post<{ success: boolean; data: SchoolYear; message?: string; error?: string }>(
+      '/api/school-year',
+      schoolYear
+    );
+
+    if (!data.success) {
+      throw new Error(data.error || data.message || 'Failed to create school year');
+    }
+
+    return data.data;
   }
 
   async activateSchoolYear(id: number): Promise<SchoolYear> {
-    const { data } = await apiClient.patch<SchoolYear>(`/api/school-year/${id}/activate`);
-    return data;
+    const { data } = await apiClient.patch<{ success: boolean; data: SchoolYear; message?: string; error?: string }>(
+      `/api/school-year/${id}/activate`
+    );
+
+    if (!data.success) {
+      throw new Error(data.error || data.message || 'Failed to activate school year');
+    }
+
+    return data.data;
   }
 
   async archiveSchoolYear(id: number): Promise<SchoolYear> {
@@ -35,7 +55,34 @@ class SettingsService {
 
   // School Profile Management
   async getSchoolProfile(): Promise<SchoolProfile> {
+    // Check cache first to avoid repeated API calls
+    const cached = localStorage.getItem('school_profile_cache');
+    if (cached) {
+      try {
+        const { data, timestamp } = JSON.parse(cached);
+        if (Date.now() - timestamp < 3600000) { // 1 hour cache
+          console.log('Using cached school profile');
+          return data;
+        }
+      } catch (error) {
+        console.warn('Failed to parse cached school profile:', error);
+        localStorage.removeItem('school_profile_cache');
+      }
+    }
+
+    // Fetch fresh data
     const { data } = await apiClient.get<SchoolProfile>('/api/school-profile');
+
+    // Cache the result
+    try {
+      localStorage.setItem('school_profile_cache', JSON.stringify({
+        data,
+        timestamp: Date.now()
+      }));
+    } catch (error) {
+      console.warn('Failed to cache school profile:', error);
+    }
+
     return data;
   }
 
@@ -50,17 +97,113 @@ class SettingsService {
 
   // Security Settings
   async getSecuritySettings(): Promise<SecuritySettings> {
-    const { data } = await apiClient.get<SecuritySettings>('/api/security/settings');
-    return data;
+    try {
+      const { data } = await apiClient.get<{ success: boolean; data: SecuritySettings; message?: string; error?: string }>(
+        '/api/security/settings'
+      );
+
+      if (!data.success) {
+        throw new Error(data.error || 'Failed to retrieve security settings');
+      }
+
+      return data.data;
+    } catch (error) {
+      console.error('Error fetching security settings:', error);
+
+      // Provide user-friendly error messages
+      if (error instanceof Error) {
+        if (error.message.includes('401')) {
+          throw new Error('Unauthorized: Please log in again');
+        } else if (error.message.includes('403')) {
+          throw new Error('Forbidden: You do not have permission to access security settings');
+        } else if (error.message.includes('500')) {
+          throw new Error('Server error: Please try again later');
+        }
+      }
+
+      // For now, return default settings if there's an error
+      console.warn('Returning default security settings due to error');
+      return {
+        passwordMinLength: 8,
+        requireNumbers: true,
+        requireSpecialChars: true,
+        passwordExpirationDays: 90,
+        twoFactorEnabled: false,
+        twoFactorRequiredForAdmins: true
+      };
+    }
   }
 
   async updateSecuritySettings(settings: Partial<SecuritySettings>): Promise<SecuritySettings> {
-    const { data } = await apiClient.patch<SecuritySettings>('/api/security/settings', settings);
-    return data;
+    try {
+      // Client-side validation before API call
+      if (settings.passwordMinLength !== undefined &&
+          (settings.passwordMinLength < 8 || settings.passwordMinLength > 128)) {
+        throw new Error('Password minimum length must be between 8 and 128 characters');
+      }
+
+      if (settings.passwordExpirationDays !== undefined &&
+          (settings.passwordExpirationDays < 0 || settings.passwordExpirationDays > 365)) {
+        throw new Error('Password expiration days must be between 0 and 365');
+      }
+
+      const { data } = await apiClient.patch<{ success: boolean; data: SecuritySettings; message?: string; error?: string }>(
+        '/api/security/settings',
+        settings
+      );
+
+      if (!data.success) {
+        throw new Error(data.error || data.message || 'Failed to update security settings');
+      }
+
+      return data.data;
+    } catch (error) {
+      console.error('Error updating security settings:', error);
+
+      // Provide user-friendly error messages
+      if (error instanceof Error) {
+        if (error.message.includes('400')) {
+          throw new Error('Invalid input: Please check your settings values');
+        } else if (error.message.includes('401')) {
+          throw new Error('Unauthorized: Please log in again');
+        } else if (error.message.includes('403')) {
+          throw new Error('Forbidden: You do not have permission to update security settings');
+        } else if (error.message.includes('500')) {
+          throw new Error('Server error: Please try again later');
+        }
+      }
+
+      throw error;
+    }
   }
 
   async deleteSecuritySettings(id: number): Promise<void> {
-    await apiClient.delete(`/api/security/settings/${id}`);
+    try {
+      const { data } = await apiClient.delete<{ success: boolean; message?: string; error?: string }>(
+        `/api/security/settings/${id}`
+      );
+
+      if (!data.success) {
+        throw new Error(data.error || data.message || 'Failed to delete security settings');
+      }
+    } catch (error) {
+      console.error('Error deleting security settings:', error);
+
+      // Provide user-friendly error messages
+      if (error instanceof Error) {
+        if (error.message.includes('401')) {
+          throw new Error('Unauthorized: Please log in again');
+        } else if (error.message.includes('403')) {
+          throw new Error('Forbidden: You do not have permission to delete security settings');
+        } else if (error.message.includes('404')) {
+          throw new Error('Settings not found');
+        } else if (error.message.includes('500')) {
+          throw new Error('Server error: Please try again later');
+        }
+      }
+
+      throw error;
+    }
   }
 
   // Notification Templates
@@ -123,6 +266,56 @@ class SettingsService {
   async restoreBackup(id: number): Promise<BackupPoint> {
     const { data } = await apiClient.post<BackupPoint>(`/api/system/backup/${id}/restore`);
     return data;
+  }
+
+  // Active Quarter Management
+  async getActiveQuarter(): Promise<ActiveQuarterResponse | null> {
+    try {
+      const { data } = await apiClient.get<ActiveQuarterResponse>('/api/school-year/active-quarter');
+      return data;
+    } catch (error) {
+      console.warn('Failed to fetch active quarter, returning null:', error);
+      return null;
+    }
+  }
+
+  async getQuartersBySchoolYear(schoolYearId: number): Promise<SchoolYearQuarter[]> {
+    console.log('🔍 Making request to quarters endpoint for school year:', schoolYearId);
+    const { data } = await apiClient.get<SchoolYearQuarter[]>(`/api/school-year/${schoolYearId}/quarters`);
+    return data;
+  }
+
+  async createQuarter(quarter: Omit<SchoolYearQuarter, 'id'>): Promise<SchoolYearQuarter> {
+    const { data } = await apiClient.post<SchoolYearQuarter>('/api/school-year/quarter', quarter);
+    return data;
+  }
+
+  async activateQuarter(id: number): Promise<SchoolYearQuarter> {
+    const { data } = await apiClient.patch<SchoolYearQuarter>(`/api/school-year/quarter/${id}/activate`);
+    return data;
+  }
+
+  async closeQuarter(id: number): Promise<SchoolYearQuarter> {
+    const { data } = await apiClient.patch<SchoolYearQuarter>(`/api/school-year/quarter/${id}/close`);
+    return data;
+  }
+
+  async updateQuarterStatus(id: number, status: string): Promise<SchoolYearQuarter> {
+    const { data } = await apiClient.patch<SchoolYearQuarter>(`/api/school-year/quarter/${id}/status?status=${status}`);
+    return data;
+  }
+
+  async updateQuarterMonths(id: number, customMonths: number[]): Promise<SchoolYearQuarter> {
+    const { data } = await apiClient.patch<{ success: boolean; data: SchoolYearQuarter; message?: string; error?: string }>(
+      `/api/school-year/quarter/${id}/months`,
+      { customMonths }
+    );
+
+    if (!data.success) {
+      throw new Error(data.error || data.message || 'Failed to update quarter months');
+    }
+
+    return data.data;
   }
 }
 

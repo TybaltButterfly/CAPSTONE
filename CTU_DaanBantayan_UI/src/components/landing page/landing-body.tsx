@@ -17,7 +17,8 @@ export default function LandingPage(): JSX.Element {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const fetchSchoolProfile = async () => {
+    // Defer school profile fetch to prevent blocking initial render
+    const timer = setTimeout(async () => {
       try {
         const profile = await settingsService.getSchoolProfile();
         setSchoolProfile(profile);
@@ -27,9 +28,9 @@ export default function LandingPage(): JSX.Element {
       } finally {
         setLoading(false);
       }
-    };
+    }, 500); // Increased delay to 500ms to allow page to render first
 
-    fetchSchoolProfile();
+    return () => clearTimeout(timer);
   }, []);
 
   const schoolName = schoolProfile?.name || "Academia de San Martin";
