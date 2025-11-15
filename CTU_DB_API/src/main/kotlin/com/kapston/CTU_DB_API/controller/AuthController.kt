@@ -4,7 +4,7 @@ import com.kapston.CTU_DB_API.domain.dto.request.LoginRequest
 import com.kapston.CTU_DB_API.domain.dto.response.LoginResponse
 import com.kapston.CTU_DB_API.service.abstraction.AuthenticationService
 import com.kapston.CTU_DB_API.service.abstraction.UserService
-import com.kapston.CTU_DB_API.service.implementation.AuthenticationServiceImplementation
+import com.kapston.CTU_DB_API.utility.JwtUtils
 import com.kapston.CTU_DB_API.utility.CookieUtils
 import jakarta.servlet.http.HttpServletResponse
 import jakarta.validation.Valid
@@ -12,6 +12,7 @@ import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.CookieValue
 import org.springframework.web.bind.annotation.DeleteMapping
+import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
@@ -25,17 +26,18 @@ class AuthController(
     private val userService: UserService,
     private val cookieUtils: CookieUtils,
     private val authenticationService: AuthenticationService,
+    private val jwtUtils: JwtUtils,
 ) {
     @PostMapping("/session")
     fun login(@Valid @RequestBody user: LoginRequest, response: HttpServletResponse): ResponseEntity<LoginResponse> {
         val userResponse = userService.authenticate(user)
 
-        val accessToken = userResponse.authorization.hashedAccessToken
+        val accessToken = userResponse.authorization?.hashedAccessToken ?: throw RuntimeException("Authorization tokens are null")
 
         val cookie = cookieUtils.createJwtCookie(accessToken)
         response.addCookie(cookie)
 
-        authenticationService.saveTokens(userResponse.authorization.toEntity())
+        authenticationService.saveTokens(userResponse.authorization?.toEntity() ?: throw RuntimeException("Authorization tokens are null"))
 
         return ResponseEntity.status(HttpStatus.OK).body(userResponse)
     }
@@ -63,5 +65,23 @@ class AuthController(
         val cookie = cookieUtils.createExpiredJwtCookie()
         response.addCookie(cookie)
         return ResponseEntity.ok("Logged out successfully")
+    }
+
+    @GetMapping("/me")
+    fun getCurrentUser(
+        @CookieValue("jwt") jwt: String
+    ): ResponseEntity<LoginResponse> {
+        authenticationService.validateAccessToken(jwt)
+        val stringId = jwtUtils.getUserIdFromToken(jwt)
+        val userId = UUID.fromString(stringId)
+
+        val user = userService.getUserEntity(userId)
+        val loginResponse = LoginResponse(
+            userResponse = user.toResponse(),
+            authorization = null, // No tokens needed for this endpoint
+            profileComplete = user.profile != null
+        )
+
+        return ResponseEntity.ok(loginResponse)
     }
 }

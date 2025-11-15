@@ -2,10 +2,12 @@ package com.kapston.CTU_DB_API.utility
 
 import com.kapston.CTU_DB_API.CustomException.UnauthorizedException
 import com.kapston.CTU_DB_API.service.abstraction.AuthenticationService
+import com.kapston.CTU_DB_API.utility.JwtUtils
 import jakarta.servlet.FilterChain
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken
+import org.springframework.security.core.authority.SimpleGrantedAuthority
 import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource
 import org.springframework.stereotype.Component
@@ -13,7 +15,8 @@ import org.springframework.web.filter.OncePerRequestFilter
 
 @Component
 class JwtAuthenticationFilter(
-    private val authenticationService: AuthenticationService
+    private val authenticationService: AuthenticationService,
+    private val jwtUtils: JwtUtils
 ) : OncePerRequestFilter() {
 
     private val publicEndpoints = listOf(
@@ -43,10 +46,17 @@ class JwtAuthenticationFilter(
                 ?.let {
                     authenticationService.validateAccessToken(it)
 
+                    // Extract user ID and role from JWT
+                    val userId = jwtUtils.getUserIdFromToken(it)
+                    val role = jwtUtils.getRoleFromToken(it) // We'll need to add this method
+
+                    // Create authorities based on role
+                    val authorities = listOf(SimpleGrantedAuthority("ROLE_${role}"))
+
                     val authToken = UsernamePasswordAuthenticationToken(
-                        it,
+                        userId, // principal is now userId instead of JWT
                         null,
-                        emptyList()
+                        authorities
                     )
 
                     authToken.details = WebAuthenticationDetailsSource().buildDetails(request)

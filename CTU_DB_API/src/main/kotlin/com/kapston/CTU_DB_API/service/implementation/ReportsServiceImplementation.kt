@@ -143,4 +143,17 @@ class ReportsServiceImplementation(
     override fun getAvailableYears(): List<Int> {
         return reportsRepository.getAvailableYears()
     }
+
+    override fun getAllSectionsForReports(): List<SectionSummaryResponse> {
+        val rawData = reportsRepository.getAllSectionsForReports()
+        return rawData.map { row ->
+            SectionSummaryResponse(
+                sectionId = row[0] as String,
+                sectionName = row[1] as String,
+                gradeLevel = row[2] as String,
+                adviserName = row[3] as String,
+                adviserId = row[4] as String
+            )
+        }
+    }
 }

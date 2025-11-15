@@ -38,7 +38,8 @@ class OtpService(
             val userUUID = user?.id ?: throw UserNotFoundException("Invalid email.")
 
             val userId = userUUID.toString()
-            val token = jwtUtils.generateAccessToken(userId)
+            val role = user.role.name // Get the role from the user entity
+            val token = jwtUtils.generateAccessToken(userId, role)
 
             val attempts = requestLimitCache.getIfPresent(userUUID.toString()) ?: 0
             if (attempts >= 5) {

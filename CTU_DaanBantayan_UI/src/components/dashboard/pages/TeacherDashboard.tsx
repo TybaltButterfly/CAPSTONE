@@ -9,15 +9,23 @@ import { AttendanceOverviewComponent } from "@/components/dashboard/pages/Attend
 import { ReportsComponent } from "@/components/dashboard/pages/ReportsComponent";
 import { SettingsComponent } from "@/components/dashboard/pages/SettingsComponent";
 import { ManageQuarterPackagesComponent } from "@/components/dashboard/pages/ManageQuarterPackagesComponent";
+import SelectClassSubjectComponent from "@/components/dashboard/pages/SelectClassSubjectComponent";
+import AttendanceComponent from "@/components/dashboard/pages/AttendanceComponent";
 import MaintainancePage from "@/components/MaintainancePage";
 import { useAuth } from "@/contexts/auth.context";
+import { ScheduleResponse } from "@/types/api";
 
 export default function TeacherDashboard() {
   const [activeView, setActiveView] = useState<NavigationItem>("dashboard");
+  const [selectedSchedule, setSelectedSchedule] = useState<ScheduleResponse | null>(null);
   const { user } = useAuth();
 
   const handleNavigation = (item: NavigationItem) => {
     setActiveView(item);
+  };
+
+  const handleScheduleSelect = (schedule: ScheduleResponse | null) => {
+    setSelectedSchedule(schedule);
   };
 
   const renderContent = () => {
@@ -25,7 +33,14 @@ export default function TeacherDashboard() {
       case "dashboard":
         return <DashboardHomeComponent />;
       case "select-class-subject":
-        return <MaintainancePage />;
+        return (
+          <SelectClassSubjectComponent
+            onScheduleSelect={handleScheduleSelect}
+            selectedSchedule={selectedSchedule}
+          />
+        );
+      case "daily-attendance":
+        return <AttendanceComponent selectedSchedule={selectedSchedule} />;
       case "encode-records":
         return <MaintainancePage />;
       case "save-options":

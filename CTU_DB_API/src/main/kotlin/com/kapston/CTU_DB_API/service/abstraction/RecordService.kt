@@ -19,4 +19,9 @@ interface RecordService {
     fun publishPackage(packageId: UUID): QuarterPackageResponse
 
     fun getPackageApprovals(packageId: UUID): List<RecordApprovalResponse>
+
+    // New methods for teacher record compilation
+    fun compileQuarterPackage(sectionId: UUID, quarter: String, teacherId: UUID): QuarterPackageResponse
+
+    fun submitQuarterPackage(packageId: UUID, teacherId: UUID): QuarterPackageResponse
 }

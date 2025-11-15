@@ -3,6 +3,7 @@ package com.kapston.CTU_DB_API.service.implementation
 import com.kapston.CTU_DB_API.CustomException.ProfileNotFoundException
 import com.kapston.CTU_DB_API.CustomException.UserNotFoundException
 import com.kapston.CTU_DB_API.domain.Enums.Role
+import com.kapston.CTU_DB_API.domain.dto.request.UpdateProfileRequest
 import com.kapston.CTU_DB_API.domain.dto.response.ProfileResponse
 import com.kapston.CTU_DB_API.domain.entity.ProfileEntity
 import com.kapston.CTU_DB_API.domain.entity.UserEntity
@@ -32,6 +33,8 @@ class ProfileServiceImplementation(
                     birthDate = profileEntity.birthDate
                     contactNumber = profileEntity.contactNumber
                     address = profileEntity.address
+                    parentName = profileEntity.parentName
+                    parentContact = profileEntity.parentContact
                     gradeLevel = profileEntity.gradeLevel
                 }
             } ?: profileEntity
@@ -46,7 +49,20 @@ class ProfileServiceImplementation(
 
             return "Profile saved with ID: ${savedProfile.id}"
         } catch (e: DataAccessException) {
-            throw RuntimeException("Failed to save profile.")
+            // Log the detailed exception for debugging
+            println("❌ Database error while saving profile: ${e.message}")
+            e.printStackTrace()
+            
+            // Provide more specific error message based on the cause
+            val errorMessage = when {
+                e.cause?.message?.contains("duplicate") == true -> 
+                    "Profile already exists for this user"
+                e.cause?.message?.contains("constraint") == true -> 
+                    "Invalid profile data - missing required fields"
+                else -> "Database error while saving profile: ${e.message}"
+            }
+            
+            throw RuntimeException(errorMessage)
         }
     }
 
@@ -85,6 +101,26 @@ class ProfileServiceImplementation(
             return "Profile deleted successfully."
         } catch (e: DataAccessException) {
             throw RuntimeException("Failed to delete profile.")
+        }
+    }
+
+    override fun updateProfile(existingProfile: ProfileEntity, updateRequest: UpdateProfileRequest): ProfileEntity {
+        // Apply only the provided fields from the update request
+        updateRequest.firstName?.let { existingProfile.firstName = it }
+        updateRequest.middleName?.let { existingProfile.middleName = it.takeIf { it.isNotBlank() } }
+        updateRequest.lastName?.let { existingProfile.lastName = it }
+        updateRequest.gender?.let { existingProfile.gender = it }
+        updateRequest.birthDate?.let { existingProfile.birthDate = it }
+        updateRequest.standardizedContactNumber?.let { existingProfile.contactNumber = it }
+        updateRequest.address?.let { existingProfile.address = it }
+        updateRequest.parentName?.let { existingProfile.parentName = it.takeIf { it.isNotBlank() } }
+        updateRequest.standardizedParentContact?.let { existingProfile.parentContact = it }
+        updateRequest.gradeLevel?.let { existingProfile.gradeLevel = it.takeIf { it.isNotBlank() } }
+
+        try {
+            return profileRepository.save(existingProfile)
+        } catch (e: DataAccessException) {
+            throw RuntimeException("Failed to update profile due to data access error: ${e.message}", e)
         }
     }
 }

@@ -36,29 +36,34 @@ class ClassEnrollmentServiceImplementation(
     override fun getEnrolledStudents(sectionId: UUID): List<EnrolledStudentResponse> {
         logger.info("Getting enrolled students for section: $sectionId")
 
-        // Verify section exists
-        val section = sectionRepository.findById(sectionId)
-            .orElseThrow { SectionNotFoundException("Section not found with id: $sectionId") }
+        try {
+            // Verify section exists
+            val section = sectionRepository.findById(sectionId)
+                .orElseThrow { SectionNotFoundException("Section not found with id: $sectionId") }
 
-        val rawResults = classEnrollmentRepository.findEnrolledStudentsWithProfiles(sectionId)
+            val rawResults = classEnrollmentRepository.findEnrolledStudentsWithProfiles(sectionId)
 
-        return rawResults.map { row ->
-            val enrollment = row[0] as ClassEnrollmentEntity
-            val profile = row[1] as ProfileEntity
+            return rawResults.map { row ->
+                val enrollment = row[0] as ClassEnrollmentEntity
+                val profile = row[1] as ProfileEntity
 
-            EnrolledStudentResponse(
-                enrollmentId = enrollment.id!!,
-                studentId = enrollment.student.id!!,
-                studentName = "${profile.firstName} ${profile.lastName}",
-                email = enrollment.student.email,
-                gradeLevel = section.gradeLevel,
-                sectionName = section.name,
-                parentName = profile.parentName,
-                parentContact = profile.parentContact,
-                enrolledAt = enrollment.enrolledAt,
-                schoolYear = enrollment.schoolYear,
-                semester = enrollment.semester
-            )
+                EnrolledStudentResponse(
+                    enrollmentId = enrollment.id!!,
+                    studentId = enrollment.student.id!!,
+                    studentName = "${profile.firstName} ${profile.lastName}",
+                    email = enrollment.student.email,
+                    gradeLevel = section.gradeLevel,
+                    sectionName = section.name,
+                    parentName = profile.parentName,
+                    parentContact = profile.parentContact,
+                    enrolledAt = enrollment.enrolledAt,
+                    schoolYear = enrollment.schoolYear,
+                    quarter = enrollment.quarter
+                )
+            }
+        } catch (e: Exception) {
+            logger.error("Error getting enrolled students for section $sectionId: ${e.message}", e)
+            throw e
         }
     }
 
@@ -137,7 +142,7 @@ class ClassEnrollmentServiceImplementation(
             student = student,
             section = section,
             schoolYear = request.schoolYear,
-            semester = request.semester
+            quarter = request.quarter
         )
 
         classEnrollmentRepository.save(enrollment)
@@ -196,7 +201,7 @@ class ClassEnrollmentServiceImplementation(
             student = student,
             section = newSection,
             schoolYear = request.schoolYear,
-            semester = request.semester
+            quarter = request.quarter
         )
 
         classEnrollmentRepository.save(enrollment)

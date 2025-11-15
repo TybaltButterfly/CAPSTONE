@@ -22,13 +22,29 @@ class AuthenticationService {
    */
   async login(credentials: LoginRequest): Promise<LoginResponse> {
     try {
+      // Create clean payload without rememberMe field for backend compatibility
+      const payload = {
+        email: credentials.email,
+        password: credentials.password
+      };
+
+      // Debug: Log the exact payload being sent
+      console.log("📤 Login payload sent to backend:", JSON.stringify(payload, null, 2));
+
       const response = await apiClient.post<LoginResponse>(
         "/api/auth/session",
-        credentials
+        payload
       );
       return response.data;
     } catch (error) {
       if (error instanceof ApiError) {
+        // Debug: Log full error response details
+        console.error("🚨 Full login error response:", {
+          status: error.status,
+          message: error.message,
+          details: error.details
+        });
+
         // Intercept console.error for login failures
         console.error("intercept-console-error.ts:44 Login failed:", error.message);
         throw new Error(this.getErrorMessage(error));
@@ -121,6 +137,21 @@ class AuthenticationService {
       }
       console.error("💥 Unknown error fetching profile:", error);
       throw new Error("Failed to get current user");
+    }
+  }
+
+  /**
+   * Get current user information from the new /api/auth/me endpoint
+   */
+  async getCurrentUserInfo(): Promise<LoginResponse> {
+    try {
+      const response = await apiClient.get<LoginResponse>("/api/auth/me");
+      return response.data;
+    } catch (error) {
+      if (error instanceof ApiError) {
+        throw new Error(this.getErrorMessage(error));
+      }
+      throw new Error("Failed to get current user information");
     }
   }
 
@@ -397,13 +428,17 @@ class AuthenticationService {
    * Extract error message from ApiError
    */
   private getErrorMessage(error: ApiError): string {
-    // Try to parse error details if it's a JSON string
-    if (typeof error.details === "string") {
-      try {
-        const errorData = JSON.parse(error.details);
-        return errorData.message || error.message;
-      } catch {
-        return error.details || error.message;
+    // Try to get message from error details (handles both string and object formats)
+    if (error.details) {
+      if (typeof error.details === "string") {
+        try {
+          const errorData = JSON.parse(error.details);
+          return errorData.message || error.message;
+        } catch {
+          return error.details;
+        }
+      } else if (typeof error.details === "object" && (error.details as any).message) {
+        return (error.details as any).message;
       }
     }
 

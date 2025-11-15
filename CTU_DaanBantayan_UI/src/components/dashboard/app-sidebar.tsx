@@ -38,6 +38,7 @@ export type NavigationItem =
   | "teacher-loads"
   | "monitor-records"
   | "attendance-overview"
+  | "daily-attendance"
   | "reports"
   | "settings"
   | "view-records"
@@ -252,6 +253,18 @@ export function AppSidebar({
                           }>
                           <IconBriefcase />
                           <span>Select Class/Subject from Timetable</span>
+                        </SidebarMenuButton>
+                      </SidebarMenuItem>
+                      <SidebarMenuItem>
+                        <SidebarMenuButton
+                          onClick={() => handleNavigation("daily-attendance")}
+                          className={
+                            activeItem === "daily-attendance"
+                              ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                              : "cursor-pointer"
+                          }>
+                          <IconCalendar />
+                          <span>Daily Attendance</span>
                         </SidebarMenuButton>
                       </SidebarMenuItem>
                       <SidebarMenuItem>

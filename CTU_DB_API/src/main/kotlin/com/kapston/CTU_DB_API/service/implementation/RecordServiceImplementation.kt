@@ -126,6 +126,55 @@ class RecordServiceImplementation(
         return recordApprovalRepository.findByPackageId(packageId).map { it.toResponse() }
     }
 
+    @Transactional
+    override fun compileQuarterPackage(sectionId: UUID, quarter: String, teacherId: UUID): QuarterPackageResponse {
+        val quarterEnum = com.kapston.CTU_DB_API.domain.Enums.Quarter.valueOf(quarter.uppercase())
+
+        // Check if package already exists
+        val existingPackage = recordRepository.findBySectionAndQuarter(sectionId, quarter)
+        if (existingPackage != null) {
+            return existingPackage.toResponse()
+        }
+
+        // Get section and teacher
+        val section = recordRepository.findById(sectionId).orElseThrow().section
+        val teacher = profileRepository.findById(teacherId).orElseThrow()
+
+        // Create new quarter package
+        val quarterPackage = QuarterPackageEntity(
+            section = section,
+            quarter = quarterEnum,
+            status = PackageStatus.PENDING,
+            adviser = teacher
+        )
+
+        val savedPackage = recordRepository.save(quarterPackage)
+        return savedPackage.toResponse()
+    }
+
+    @Transactional
+    override fun submitQuarterPackage(packageId: UUID, teacherId: UUID): QuarterPackageResponse {
+        val packageEntity = recordRepository.findById(packageId).orElseThrow {
+            IllegalArgumentException("Package not found")
+        }
+
+        // Verify teacher is the adviser
+        if (packageEntity.adviser?.id != teacherId) {
+            throw UnauthorizedException("Only the adviser can submit this package")
+        }
+
+        if (packageEntity.status != PackageStatus.PENDING) {
+            throw IllegalStateException("Package can only be submitted when in PENDING status")
+        }
+
+        packageEntity.status = PackageStatus.SUBMITTED
+        packageEntity.submittedAt = LocalDateTime.now()
+        packageEntity.updatedAt = LocalDateTime.now()
+
+        val savedPackage = recordRepository.save(packageEntity)
+        return savedPackage.toResponse()
+    }
+
     private fun QuarterPackageEntity.toResponse(): QuarterPackageResponse = QuarterPackageResponse(
         id = id!!,
         section = section.toResponse(),

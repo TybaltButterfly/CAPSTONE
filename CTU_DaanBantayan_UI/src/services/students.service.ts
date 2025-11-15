@@ -9,6 +9,7 @@ import {
   ApiPaginatedResponse,
   ApiSuccessResponse,
   Section,
+  Quarter,
 } from "@/types/api";
 import { Role } from "@/types/auth";
 
@@ -21,41 +22,27 @@ class StudentsService {
    */
   async createStudent(studentData: {
     email: string;
-    name: string;
-    gradeLevel: string;
-    section: string;
+    password: string;
+    firstName: string;
+    lastName: string;
+    middleName?: string;
+    gender: string;
+    birthDate: string;
+    contactNumber: string;
+    address: string;
+    parentName?: string;
+    parentContact?: string;
+    sectionId: string;
+    schoolYear?: string;
+    quarter?: Quarter;
   }): Promise<string> {
     try {
       console.log("👤 Creating student with enrollment:", studentData);
 
-      // First create the user account
-      const userResponse = await apiClient.post<string>("/api/users", {
-        email: studentData.email,
-        password: "admin123", // Default password
-        role: "STUDENT" as Role,
-      });
+      const response = await apiClient.post<string>("/api/students", studentData);
 
-      const userId = userResponse.data;
-      console.log("✅ Student user account created:", userId);
-
-      // Find the section for enrollment
-      const sectionsResponse = await apiClient.get<Section[]>("/api/sections");
-      const targetSection = sectionsResponse.data.find(section =>
-        `${section.gradeLevel}-${section.name}` === studentData.section
-      );
-
-      if (!targetSection) {
-        throw new Error(`Section ${studentData.section} not found`);
-      }
-
-      // Enroll the student
-      await apiClient.post(`/api/enrollments`, {
-        studentId: userId,
-        sectionId: targetSection.id,
-      });
-
-      console.log("✅ Student enrolled successfully");
-      return userId;
+      console.log("✅ Student created successfully");
+      return response.data;
     } catch (error) {
       console.error("❌ Create student failed:", error);
       if (error instanceof ApiError) {
@@ -108,7 +95,7 @@ class StudentsService {
     enrollmentData: {
       sectionId: string;
       schoolYear?: string;
-      semester?: string;
+      quarter?: Quarter;
     }
   ): Promise<string> {
     try {
@@ -120,7 +107,7 @@ class StudentsService {
         {
           newSectionId: enrollmentData.sectionId,
           schoolYear: enrollmentData.schoolYear || "2025-2026", // Default if not provided
-          semester: enrollmentData.semester || "1st", // Default if not provided
+          quarter: enrollmentData.quarter || Quarter.Q1, // Default if not provided
         }
       );
 
@@ -213,9 +200,19 @@ class StudentsService {
    */
   async bulkCreateStudents(studentsData: Array<{
     email: string;
-    name: string;
-    gradeLevel: string;
-    section: string;
+    password: string;
+    firstName: string;
+    lastName: string;
+    middleName?: string;
+    gender: string;
+    birthDate: string;
+    contactNumber: string;
+    address: string;
+    parentName?: string;
+    parentContact?: string;
+    sectionId: string;
+    schoolYear?: string;
+    quarter?: Quarter;
   }>): Promise<{
     successful: string[];
     failed: Array<{ data: any; error: string }>;

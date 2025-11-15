@@ -259,11 +259,14 @@ export function DataManagementTable({
     setFormErrors({});
     setIsSubmitting(true);
 
+    // Store original items for rollback on error
+    const originalItems = [...items];
+
     try {
       if (isEditMode && editingItem !== null) {
         // For editing, let the parent component handle state updates
         await onEdit?.(editingItem, formData);
-          // ✅ Update local table data instantly
+        // ✅ Update local table data instantly
         setItems((prev) =>
           prev.map((item) =>
             item.id === editingItem ? { ...item, ...formData } : item
@@ -289,6 +292,9 @@ export function DataManagementTable({
       resetForm();
     } catch (error) {
       console.error("Form submission error:", error);
+
+      // Rollback optimistic updates on error
+      setItems(originalItems);
 
       // Handle validation errors
       if (error instanceof Error) {

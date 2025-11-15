@@ -338,8 +338,13 @@ export default function TeacherLoadsComponent() {
       let errorMessage = "Failed to add teacher load";
 
       if (err instanceof Error) {
+        // Handle schedule conflict errors first
+        if (err.message.includes('Schedule conflict:')) {
+          // Use the specific error message from the backend and add suggestion
+          errorMessage = `${err.message}. Please choose a different time or day.`;
+        }
         // Handle network connectivity errors
-        if (err.message.includes('fetch') || err.message.includes('network') || err.message.includes('connection')) {
+        else if (err.message.includes('fetch') || err.message.includes('network') || err.message.includes('connection')) {
           errorMessage = "Network error: Please check your internet connection and try again.";
         } else if (err.message.includes('timeout')) {
           errorMessage = "Request timed out: The server is taking too long to respond. Please try again.";
@@ -360,12 +365,12 @@ export default function TeacherLoadsComponent() {
     }
   };
 
-  const handleEditTeacherLoad = async (id: number, data: Record<string, unknown>) => {
+  const handleEditTeacherLoad = async (id: string | number, data: Record<string, unknown>) => {
     try {
       setError(null);
 
       // Find the original schedule to get the correct UUID
-      const originalSchedule = teacherLoads.find(load => load.id === id.toString());
+      const originalSchedule = teacherLoads.find(load => load.id === (typeof id === 'number' ? id.toString() : id));
 
       if (!originalSchedule) {
         throw new Error("Schedule not found. Please refresh the page and try again.");
@@ -380,14 +385,57 @@ export default function TeacherLoadsComponent() {
         endTime: convertTimeToDateTime(data.endTime as string),
       };
 
-      await schedulesService.updateScheduleByIds(originalSchedule.id, scheduleData);
-      await loadTeacherLoads(); // Refresh the list
+      try {
+        await schedulesService.updateScheduleByIds(originalSchedule.id, scheduleData);
+        await loadTeacherLoads(); // Refresh the list
+      } catch (err) {
+        if (err instanceof Error) {
+          const errorMsg = err.message.toLowerCase();
+          let conflictMessage = "";
+
+          // Case 1: Time slot overlap
+          if (errorMsg.includes('time slot overlap')) {
+            conflictMessage = `Schedule conflict: The section already has a class scheduled from ${data.startTime} to ${data.endTime} on ${data.days}.`;
+          }
+          // Case 2: Multiple subjects
+          else if (errorMsg.includes('multiple subjects')) {
+            conflictMessage = `Schedule conflict: Cannot assign multiple subjects to the same section at the same time slot.`;
+          }
+          // Case 3: Teacher teaching different sections
+          else if (errorMsg.includes('teaching different sections')) {
+            conflictMessage = `Schedule conflict: The teacher is already assigned to teach another section at this time slot.`;
+          }
+          // Case 4: Maximum teaching hours
+          else if (errorMsg.includes('maximum allowed hours')) {
+            conflictMessage = `Schedule conflict: The teacher has reached the maximum allowed teaching hours (6) for this day.`;
+          }
+          // Case 5: Insufficient gap
+          else if (errorMsg.includes('insufficient gap')) {
+            conflictMessage = `Schedule conflict: There must be at least a 15-minute gap between classes for the teacher.`;
+          }
+          // Default conflict message
+          else if (errorMsg.includes('conflict')) {
+            conflictMessage = `Schedule conflict: ${err.message}`;
+          } else {
+            throw err; // Re-throw non-conflict errors
+          }
+
+          throw new Error(conflictMessage);
+        }
+        throw err;
+      }
     } catch (err) {
       let errorMessage = "Failed to update teacher load";
 
       if (err instanceof Error) {
+        // Handle schedule conflict errors first
+        if (err.message.includes('Schedule conflict:') || 
+            err.message.includes('Cannot update schedule:') ||
+            err.message.includes('Insufficient time gap')) {
+          errorMessage = err.message; // Use the complete error message from the backend
+        }
         // Handle network connectivity errors
-        if (err.message.includes('fetch') || err.message.includes('network') || err.message.includes('connection')) {
+        else if (err.message.includes('fetch') || err.message.includes('network') || err.message.includes('connection')) {
           errorMessage = "Network error: Please check your internet connection and try again.";
         } else if (err.message.includes('timeout')) {
           errorMessage = "Request timed out: The server is taking too long to respond. Please try again.";
@@ -408,8 +456,8 @@ export default function TeacherLoadsComponent() {
     }
   };
 
-  const handleDeleteTeacherLoad = (id: number) => {
-    const teacherLoad = teacherLoads.find(load => load.id === id.toString());
+  const handleDeleteTeacherLoad = (id: string | number) => {
+    const teacherLoad = teacherLoads.find(load => load.id === (typeof id === 'number' ? id.toString() : id));
     if (teacherLoad) {
       setTeacherLoadToDelete(teacherLoad);
       setDeleteDialogOpen(true);
@@ -476,18 +524,80 @@ export default function TeacherLoadsComponent() {
     );
   }
 
-  if (error && teacherLoads.length === 0) {
-    return (
-      <div className="flex items-center justify-center h-96">
-        <div className="text-center">
-          <p className="text-red-600 mb-4">Error loading teacher loads</p>
-          <p className="text-gray-600">{error}</p>
-          <button
-            onClick={() => loadTeacherLoads()}
-            className="mt-4 px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600">
-            Retry
-          </button>
+  if (error) {
+    const isScheduleConflict = error.includes('Schedule conflict:') || 
+                              error.includes('Cannot update schedule:') ||
+                              error.includes('Insufficient time gap');
+    
+    const errorDisplay = (
+      <div className={`p-4 rounded-md mb-4 ${isScheduleConflict ? 'bg-yellow-50 border border-yellow-200' : 'bg-red-50 border border-red-200'}`}>
+        <div className="flex">
+          <div className="flex-shrink-0">
+            {isScheduleConflict ? (
+              <svg className="h-5 w-5 text-yellow-400" viewBox="0 0 20 20" fill="currentColor">
+                <path fillRule="evenodd" d="M8.485 2.495c.673-1.167 2.357-1.167 3.03 0l6.28 10.875c.673 1.167-.17 2.625-1.516 2.625H3.72c-1.347 0-2.189-1.458-1.515-2.625L8.485 2.495zM10 5a.75.75 0 01.75.75v3.5a.75.75 0 01-1.5 0v-3.5A.75.75 0 0110 5zm0 9a1 1 0 100-2 1 1 0 000 2z" clipRule="evenodd" />
+              </svg>
+            ) : (
+              <svg className="h-5 w-5 text-red-400" viewBox="0 0 20 20" fill="currentColor">
+                <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.28 7.22a.75.75 0 00-1.06 1.06L8.94 10l-1.72 1.72a.75.75 0 101.06 1.06L10 11.06l1.72 1.72a.75.75 0 101.06-1.06L11.06 10l1.72-1.72a.75.75 0 00-1.06-1.06L10 8.94 8.28 7.22z" clipRule="evenodd" />
+              </svg>
+            )}
+          </div>
+          <div className="ml-3">
+            <h3 className={`text-sm font-medium ${isScheduleConflict ? 'text-yellow-800' : 'text-red-800'}`}>
+              {isScheduleConflict ? 'Schedule Conflict' : 'Error'}
+            </h3>
+            <div className={`mt-2 text-sm ${isScheduleConflict ? 'text-yellow-700' : 'text-red-700'}`}>
+              {error}
+            </div>
+            {teacherLoads.length === 0 && (
+              <button
+                onClick={() => loadTeacherLoads()}
+                className="mt-4 px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600">
+                Retry
+              </button>
+            )}
+          </div>
         </div>
+      </div>
+    );
+
+    if (teacherLoads.length === 0) {
+      return (
+        <div className="flex items-center justify-center h-96">
+          <div className="w-full max-w-2xl">
+            {errorDisplay}
+          </div>
+        </div>
+      );
+    }
+
+    // Show the error banner and continue with the table display
+    return (
+      <div>
+        {errorDisplay}
+        <DataManagementTable
+          title="Teacher Loads"
+          description="Manage teacher assignments, schedules, and workloads"
+          data={teacherLoads as unknown as BaseItem[]}
+          columns={columns}
+          formFields={getFormFields(teachers, subjects, sections)}
+          filterOptions={getFilterOptions(teachers, subjects, sections)}
+          addButtonText="Add Teacher Load"
+          searchPlaceholder="Search teacher loads..."
+          addModalTitle="Add New Teacher Load"
+          editModalTitle="Edit Teacher Load"
+          addModalDescription="Assign a teacher to a subject and section with specific time schedule."
+          editModalDescription="Update teacher assignment and schedule details."
+          onAdd={handleAddTeacherLoad}
+          onEdit={handleEditTeacherLoad}
+          onDelete={handleDeleteTeacherLoad}
+          actions={{
+            edit: true,
+            statusToggle: false,
+            delete: true,
+          }}
+        />
       </div>
     );
   }

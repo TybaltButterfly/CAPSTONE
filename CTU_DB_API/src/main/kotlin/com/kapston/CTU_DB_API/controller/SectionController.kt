@@ -11,11 +11,13 @@ import jakarta.validation.Valid
 import org.springframework.data.domain.Page
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
+import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.web.bind.annotation.*
 import java.util.*
 
 @RestController
 @RequestMapping("/api/sections")
+@PreAuthorize("hasRole('ADMIN') or hasRole('TEACHER')")
 class SectionController(
     private val sectionService: SectionService,
     private val userService: UserService,
@@ -27,14 +29,7 @@ class SectionController(
         @CookieValue("jwt") jwt: String,
         @Valid @RequestBody sectionRequest: CreateSectionRequest
     ): ResponseEntity<String> {
-        // Handle null adviser safely
-        val user = sectionRequest.adviser?.let { profileService.findName(it) }
-        if (sectionRequest.adviser != null && user == null) {
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body("Adviser not found")
-        }
-
-        val response = sectionService.create(sectionRequest.toEntity(user))
+        val response = sectionService.create(sectionRequest)
         return ResponseEntity.status(HttpStatus.CREATED).body(response)
     }
 

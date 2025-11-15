@@ -25,4 +25,5 @@ interface ReportsService {
     // Helper methods
     fun getAvailableQuarters(): List<String>
     fun getAvailableYears(): List<Int>
+    fun getAllSectionsForReports(): List<SectionSummaryResponse>
 }

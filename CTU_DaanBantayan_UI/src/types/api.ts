@@ -87,6 +87,9 @@ export interface Profile extends BaseEntity {
   birthDate: string; // YYYY-MM-DD format
   contactNumber: string;
   address: string;
+  parentName?: string;
+  parentContact?: string;
+  gradeLevel?: string;
   user?: {
     id: string;
     email: string;
@@ -113,6 +116,9 @@ export interface ProfileResponse {
   birthDate: string;
   contactNumber: string;
   address: string;
+  parentName?: string;
+  parentContact?: string;
+  gradeLevel?: string;
 }
 
 export interface CreateProfileRequest {
@@ -123,13 +129,26 @@ export interface CreateProfileRequest {
   birthDate: string; // YYYY-MM-DD format
   contactNumber: string;
   address: string;
-  parentGuardianName?: string; // Optional parent/guardian name for students
-  parentGuardianContact?: string; // Optional parent/guardian contact for students
+  parentName?: string; // Optional parent/guardian name for students
+  parentContact?: string; // Optional parent/guardian contact for students
+  gradeLevel?: string; // Optional grade level for students
   password?: string; // Optional password field for teachers during profile creation
   confirmPassword?: string; // Optional confirm password field for teachers
 }
 
-export interface UpdateProfileRequest extends CreateProfileRequest {
+export interface UpdateProfileRequest {
+  firstName: string;
+  middleName?: string;
+  lastName: string;
+  gender: Gender;
+  birthDate: string; // YYYY-MM-DD format
+  contactNumber?: string; // Make optional for updates
+  address: string;
+  parentName?: string; // Optional parent/guardian name for students
+  parentContact?: string; // Optional parent/guardian contact for students
+  gradeLevel?: string; // Optional grade level for students
+  password?: string; // Optional password field for teachers during profile creation
+  confirmPassword?: string; // Optional confirm password field for teachers
   id?: string; // Optional since it's in URL path, not request body
 }
 
@@ -327,6 +346,8 @@ export interface SystemUser {
     birthDate: string;
     contactNumber: string;
     address: string;
+    parentName?: string;
+    parentContact?: string;
   };
 
   // Optional enrollments (students)
@@ -339,7 +360,7 @@ export interface SystemUser {
     };
     enrolledAt: string;
     schoolYear: string;
-    semester: string;
+    quarter: Quarter;
   }[];
 }
 

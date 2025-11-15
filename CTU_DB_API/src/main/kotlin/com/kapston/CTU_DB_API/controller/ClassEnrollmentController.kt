@@ -26,8 +26,20 @@ class ClassEnrollmentController(
         @PathVariable sectionId: UUID
     ): ResponseEntity<List<EnrolledStudentResponse>> {
         jwtUtils.validateAccessToken(jwt)
-        val students = classEnrollmentService.getEnrolledStudents(sectionId)
-        return ResponseEntity.ok(students)
+        try {
+            val students = classEnrollmentService.getEnrolledStudents(sectionId)
+            return ResponseEntity.ok(students)
+        } catch (e: Exception) {
+            // Log the error and return appropriate HTTP status
+            when (e) {
+                is com.kapston.CTU_DB_API.CustomException.SectionNotFoundException -> {
+                    return ResponseEntity.notFound().build()
+                }
+                else -> {
+                    return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build()
+                }
+            }
+        }
     }
 
     @GetMapping("/students/unassigned")

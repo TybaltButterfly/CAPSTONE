@@ -1,17 +1,17 @@
 package com.kapston.CTU_DB_API.config
 
+import com.kapston.CTU_DB_API.service.CustomUserDetailsService
 import com.kapston.CTU_DB_API.utility.JwtAuthenticationFilter
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.http.HttpMethod
-import org.springframework.security.authentication.AuthenticationProvider
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity
 import org.springframework.security.config.annotation.web.builders.HttpSecurity
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity
 import org.springframework.security.config.http.SessionCreationPolicy
-import org.springframework.security.config.web.server.ServerHttpSecurity.http
-import org.springframework.security.web.DefaultSecurityFilterChain
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder
+import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.security.web.SecurityFilterChain
-import org.springframework.security.web.authentication.AuthenticationFilter
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter
 import org.springframework.web.cors.CorsConfiguration
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource
@@ -20,9 +20,18 @@ import org.springframework.web.filter.CorsFilter
 
 @Configuration
 @EnableWebSecurity
+@EnableMethodSecurity
 class SecurityConfig(
-    private val jwtAuthenticationFilter: JwtAuthenticationFilter
+    private val jwtAuthenticationFilter: JwtAuthenticationFilter,
+    private val customUserDetailsService: CustomUserDetailsService
 ) {
+    @Bean
+    fun passwordEncoder(): PasswordEncoder {
+        return BCryptPasswordEncoder()
+    }
+
+
+
     @Bean
     fun corsFilter(): CorsFilter {
         val config = CorsConfiguration()
@@ -56,6 +65,11 @@ class SecurityConfig(
                     .requestMatchers(HttpMethod.POST, "/api/otp/verification").permitAll()
                     .requestMatchers(HttpMethod.POST, "/api/otp").permitAll()
                     .requestMatchers(HttpMethod.POST, "/api/users/reset-password").permitAll()
+                    .requestMatchers(HttpMethod.GET, "/api/school-year").permitAll()
+                    .requestMatchers(HttpMethod.GET, "/api/school-year/active").permitAll()
+                    .requestMatchers(HttpMethod.POST, "/api/school-year").permitAll()
+                    .requestMatchers(HttpMethod.PATCH, "/api/school-year/*/archive").permitAll()
+                    .requestMatchers(HttpMethod.GET, "/api/school-profile").permitAll()
                     .requestMatchers(
                         "/swagger-ui/**",
                         "/swagger-ui.html",

@@ -17,6 +17,7 @@ import { MonitorRecordsComponent } from "@/components/dashboard/pages/MonitorRec
 import { AttendanceOverviewComponent } from "@/components/dashboard/pages/AttendanceOverviewComponent";
 import { ReportsComponent } from "@/components/dashboard/pages/ReportsComponent";
 import { SettingsComponent } from "@/components/dashboard/pages/SettingsComponent";
+import { SettingsProvider } from "@/contexts/settings.context";
 
 import data from "./data.json";
 
@@ -58,7 +59,11 @@ export default function Page() {
       case "reports":
         return <ReportsComponent />;
       case "settings":
-        return <SettingsComponent />;
+        return (
+          <SettingsProvider>
+            <SettingsComponent />
+          </SettingsProvider>
+        );
       default:
         return <DashboardHomeComponent />;
     }

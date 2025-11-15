@@ -15,6 +15,9 @@ data class ProfileResponse(
     val birthDate: LocalDate?,
     val contactNumber: String?,
     val address: String?,
+    val parentName: String?,
+    val parentContact: String?,
+    val gradeLevel: String?,
     val user: UserSummary?,
     val createdAt: LocalDateTime?,
     val updatedAt: LocalDateTime?
@@ -30,6 +33,9 @@ data class ProfileResponse(
                 birthDate = entity.birthDate,
                 contactNumber = entity.contactNumber,
                 address = entity.address,
+                parentName = entity.parentName,
+                parentContact = entity.parentContact,
+                gradeLevel = entity.gradeLevel,
                 user = entity.userEntity?.let { UserSummary.fromEntity(it) },
                 createdAt = entity.createdAt,
                 updatedAt = entity.updatedAt

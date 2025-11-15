@@ -21,6 +21,8 @@ class TokenEntity (
     var id: Int? = null,
     @Column(name = "user_id")
     var userId: UUID,
+    @Column(name = "role")
+    var role: String = "",
     @Column(name ="hashed_access_token")
     var hashedAccessToken: String = "",
     @Column(name ="hashed_refresh_token")
@@ -33,10 +35,11 @@ class TokenEntity (
     fun copy(
         id: Int? = this.id,
         userId: UUID = this.userId,
+        role: String = this.role,
         hashedAccessToken: String = this.hashedAccessToken,
         hashedRefreshToken: String = this.hashedRefreshToken,
         createdAt: LocalDateTime? = this.createdAt
     ): TokenEntity {
-        return TokenEntity(id, userId, hashedAccessToken, hashedRefreshToken, createdAt)
+        return TokenEntity(id, userId, role, hashedAccessToken, hashedRefreshToken, createdAt)
     }
 }

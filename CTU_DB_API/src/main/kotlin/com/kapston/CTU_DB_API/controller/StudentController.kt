@@ -5,11 +5,13 @@ import com.kapston.CTU_DB_API.domain.dto.request.UpdateStudentRequest
 import com.kapston.CTU_DB_API.domain.dto.response.StudentResponse
 import com.kapston.CTU_DB_API.service.abstraction.StudentService
 import org.springframework.http.ResponseEntity
+import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.web.bind.annotation.*
 import java.util.UUID
 
 @RestController
 @RequestMapping("/api/students")
+@PreAuthorize("hasRole('ADMIN') or hasRole('TEACHER')")
 class StudentController(
     private val studentService: StudentService
 ) {

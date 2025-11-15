@@ -24,6 +24,13 @@ import { CreateProfileRequest, Gender } from "@/types/api";
 import { profilesService } from "@/services/profiles.service";
 import { toast } from "sonner";
 
+type ExtendedCreateProfileRequest = CreateProfileRequest & {
+  parentGuardianName?: string;
+  parentGuardianContact?: string;
+  password?: string;
+  confirmPassword?: string;
+};
+
 interface ProfileCompletionModalProps {
   isOpen: boolean;
   onClose?: () => void;
@@ -42,7 +49,7 @@ export default function ProfileCompletionModal({
   const { user, refreshProfile } = useAuth();
   const router = useRouter();
   const [loading, setLoading] = useState(false);
-  const [formData, setFormData] = useState<CreateProfileRequest>({
+  const [formData, setFormData] = useState<ExtendedCreateProfileRequest>({
     firstName: "",
     middleName: "",
     lastName: "",
@@ -53,6 +60,8 @@ export default function ProfileCompletionModal({
     ...(user?.role === "STUDENT" && { parentGuardianName: "", parentGuardianContact: "" }),
     ...(user?.role === "TEACHER" && { password: "", confirmPassword: "" }),
   });
+
+
   const [addressComponents, setAddressComponents] = useState({
     barangay: "",
     cityMunicipality: "",
@@ -78,7 +87,7 @@ export default function ProfileCompletionModal({
   }, [isOpen]);
 
   const handleInputChange = (
-    field: keyof CreateProfileRequest,
+    field: string,
     value: string
   ) => {
     let processedValue = value;
@@ -86,27 +95,33 @@ export default function ProfileCompletionModal({
     // Format contact number as user types
     if (field === "contactNumber" || field === "parentGuardianContact") {
       // Remove all non-digits
-      const digitsOnly = value.replace(/\D/g, "");
+      let digitsOnly = value.replace(/\D/g, "");
 
       // Only keep digits that would form a valid Philippine mobile number
-      if (digitsOnly.length <= 10) {
-        // Format as: 9XX XXX XXXX
+      if (digitsOnly.length <= 11) {
+        // Format as: 09XX XXX XXXX (always start with 09)
+        if (digitsOnly.length >= 1 && !digitsOnly.startsWith("09")) {
+          // If user types 9, make it 09
+          if (digitsOnly.startsWith("9")) {
+            digitsOnly = "0" + digitsOnly;
+          }
+        }
         if (digitsOnly.length >= 4) {
-          processedValue = digitsOnly.slice(0, 3) + " " + digitsOnly.slice(3);
+          processedValue = digitsOnly.slice(0, 4) + " " + digitsOnly.slice(4);
         }
         if (digitsOnly.length >= 7) {
           processedValue =
-            digitsOnly.slice(0, 3) +
+            digitsOnly.slice(0, 4) +
             " " +
-            digitsOnly.slice(3, 6) +
+            digitsOnly.slice(4, 7) +
             " " +
-            digitsOnly.slice(6);
+            digitsOnly.slice(7);
         }
         if (digitsOnly.length < 4) {
           processedValue = digitsOnly;
         }
       } else {
-        // Don't allow more than 10 digits
+        // Don't allow more than 11 digits
         return;
       }
     }
@@ -205,14 +220,14 @@ export default function ProfileCompletionModal({
       }
     }
 
-    // Contact number validation (Philippine format: +63 9XX XXX XXXX)
+    // Contact number validation (Philippine format: 09XX XXX XXXX)
     if (!formData.contactNumber.trim()) {
       errors.contactNumber = "Contact number is required";
     } else {
       const cleanNumber = formData.contactNumber.replace(/\s/g, "");
-      if (!/^9\d{9}$/.test(cleanNumber)) {
+      if (!/^09\d{9}$/.test(cleanNumber)) {
         errors.contactNumber =
-          "Please enter a valid Philippine mobile number (9XX XXX XXXX)";
+          "Please enter a valid Philippine mobile number (09XX XXX XXXX)";
       }
     }
 
@@ -253,9 +268,9 @@ export default function ProfileCompletionModal({
         errors.parentGuardianContact = "Parent/Guardian contact number is required";
       } else {
         const cleanNumber = formData.parentGuardianContact.replace(/\s/g, "");
-        if (!/^9\d{9}$/.test(cleanNumber)) {
+        if (!/^09\d{9}$/.test(cleanNumber)) {
           errors.parentGuardianContact =
-            "Please enter a valid Philippine mobile number (9XX XXX XXXX)";
+            "Please enter a valid Philippine mobile number (09XX XXX XXXX)";
         }
       }
     }
@@ -387,7 +402,8 @@ export default function ProfileCompletionModal({
       {isOpen && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-2 sm:p-4"
              onClick={user?.role === "STUDENT" ? undefined : onClose}>
-          <Card className="w-full max-w-2xl max-h-[95vh] sm:max-h-[90vh] overflow-y-auto mx-2 sm:mx-4">
+          <Card className="w-full max-w-2xl max-h-[95vh] sm:max-h-[90vh] overflow-y-auto mx-2 sm:mx-4"
+             onClick={(e) => e.stopPropagation()}>
             <CardHeader className="pb-4">
               <CardTitle className="text-lg sm:text-xl">
                 Complete Your Profile
@@ -471,25 +487,20 @@ export default function ProfileCompletionModal({
 
                 <div className="space-y-2">
                   <Label htmlFor="contactNumber">Phone Number *</Label>
-                  <div className="relative">
-                    <span className="absolute left-3 top-1/2 transform -translate-y-1/2 text-sm text-muted-foreground">
-                      +63
-                    </span>
-                    <Input
-                      id="contactNumber"
-                      type="tel"
-                      value={formData.contactNumber}
-                      onChange={(e) =>
-                        handleInputChange("contactNumber", e.target.value)
-                      }
-                      placeholder="9XX XXX XXXX"
-                      required
-                      disabled={loading}
-                      className={`text-sm sm:text-base pl-12 ${
-                        validationErrors.contactNumber ? "border-red-500" : ""
-                      }`}
-                    />
-                  </div>
+                  <Input
+                    id="contactNumber"
+                    type="tel"
+                    value={formData.contactNumber}
+                    onChange={(e) =>
+                      handleInputChange("contactNumber", e.target.value)
+                    }
+                    placeholder="09XX XXX XXXX"
+                    required
+                    disabled={loading}
+                    className={`text-sm sm:text-base ${
+                      validationErrors.contactNumber ? "border-red-500" : ""
+                    }`}
+                  />
                   {validationErrors.contactNumber && (
                     <p className="text-sm text-red-500">
                       {validationErrors.contactNumber}
@@ -684,25 +695,20 @@ export default function ProfileCompletionModal({
 
                         <div className="space-y-2">
                           <Label htmlFor="parentGuardianContact">Parent/Guardian Contact *</Label>
-                          <div className="relative">
-                            <span className="absolute left-3 top-1/2 transform -translate-y-1/2 text-sm text-muted-foreground">
-                              +63
-                            </span>
-                            <Input
-                              id="parentGuardianContact"
-                              type="tel"
-                              value={formData.parentGuardianContact || ""}
-                              onChange={(e) =>
-                                handleInputChange("parentGuardianContact", e.target.value)
-                              }
-                              placeholder="9XX XXX XXXX"
-                              required={user?.role === "STUDENT"}
-                              disabled={loading}
-                              className={`text-sm sm:text-base pl-12 ${
-                                validationErrors.parentGuardianContact ? "border-red-500" : ""
-                              }`}
-                            />
-                          </div>
+                          <Input
+                            id="parentGuardianContact"
+                            type="tel"
+                            value={formData.parentGuardianContact || ""}
+                            onChange={(e) =>
+                              handleInputChange("parentGuardianContact", e.target.value)
+                            }
+                            placeholder="09XX XXX XXXX"
+                            required={user?.role === "STUDENT"}
+                            disabled={loading}
+                            className={`text-sm sm:text-base ${
+                              validationErrors.parentGuardianContact ? "border-red-500" : ""
+                            }`}
+                          />
                           {validationErrors.parentGuardianContact && (
                             <p className="text-sm text-red-500">
                               {validationErrors.parentGuardianContact}

@@ -1,5 +1,6 @@
 package com.kapston.CTU_DB_API.domain.dto.response
 
+import com.kapston.CTU_DB_API.domain.Enums.Quarter
 import java.time.LocalDateTime
 import java.util.UUID
 
@@ -14,5 +15,5 @@ data class EnrolledStudentResponse(
     val parentContact: String?,
     val enrolledAt: LocalDateTime,
     val schoolYear: String?,
-    val semester: String?
+    val quarter: Quarter?
 )

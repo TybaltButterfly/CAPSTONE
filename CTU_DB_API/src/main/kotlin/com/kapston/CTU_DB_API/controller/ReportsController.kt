@@ -133,6 +133,13 @@ class ReportsController(
         return ResponseEntity.ok(years)
     }
 
+    @GetMapping("/sections")
+    fun getAllSectionsForReports(@CookieValue("jwt") jwt: String): ResponseEntity<List<SectionSummaryResponse>> {
+        validateUserAccess(jwt)
+        val sections = reportsService.getAllSectionsForReports()
+        return ResponseEntity.ok(sections)
+    }
+
     private fun validateUserAccess(jwt: String) {
         val userId = jwtUtils.getUserIdFromToken(jwt)
         val user = userRepository.findById(UUID.fromString(userId)).orElseThrow {
