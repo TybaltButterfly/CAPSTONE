@@ -17,7 +17,9 @@ import java.util.UUID
 
 @Service
 class ProfileServiceImplementation(
-    private val profileRepository: ProfileRepository
+    private val profileRepository: ProfileRepository,
+    @org.springframework.context.annotation.Lazy
+    private val sectionService: com.kapston.CTU_DB_API.service.abstraction.SectionService
 ): ProfileService {
 
     override fun saveOrUpdate(profileEntity: ProfileEntity): String {
@@ -36,6 +38,7 @@ class ProfileServiceImplementation(
                     parentName = profileEntity.parentName
                     parentContact = profileEntity.parentContact
                     gradeLevel = profileEntity.gradeLevel
+                    isAdviser = profileEntity.isAdviser
                 }
             } ?: profileEntity
 
@@ -52,16 +55,16 @@ class ProfileServiceImplementation(
             // Log the detailed exception for debugging
             println("❌ Database error while saving profile: ${e.message}")
             e.printStackTrace()
-            
+
             // Provide more specific error message based on the cause
             val errorMessage = when {
-                e.cause?.message?.contains("duplicate") == true -> 
+                e.cause?.message?.contains("duplicate") == true ->
                     "Profile already exists for this user"
-                e.cause?.message?.contains("constraint") == true -> 
+                e.cause?.message?.contains("constraint") == true ->
                     "Invalid profile data - missing required fields"
                 else -> "Database error while saving profile: ${e.message}"
             }
-            
+
             throw RuntimeException(errorMessage)
         }
     }
@@ -70,7 +73,12 @@ class ProfileServiceImplementation(
         val userResponse = profileRepository.findByUserEntity(userEntity)
             ?: throw ProfileNotFoundException("Profile not found for user id=${userEntity.id}")
 
-        return userResponse.toResponse()
+        val profileResponse = userResponse.toResponse()
+        // Compute isAdviser dynamically based on section assignments
+        val isAdviser = userResponse.id?.let { sectionService.isTeacherAdviser(it) } ?: false
+        val updatedProfileResponse = profileResponse.copy(isAdviser = isAdviser)
+
+        return updatedProfileResponse
     }
 
     override fun getProfileEntityById(profileId: UUID): ProfileEntity? {
@@ -116,6 +124,7 @@ class ProfileServiceImplementation(
         updateRequest.parentName?.let { existingProfile.parentName = it.takeIf { it.isNotBlank() } }
         updateRequest.standardizedParentContact?.let { existingProfile.parentContact = it }
         updateRequest.gradeLevel?.let { existingProfile.gradeLevel = it.takeIf { it.isNotBlank() } }
+        // Note: isAdviser is not included in UpdateProfileRequest, so it remains unchanged
 
         try {
             return profileRepository.save(existingProfile)

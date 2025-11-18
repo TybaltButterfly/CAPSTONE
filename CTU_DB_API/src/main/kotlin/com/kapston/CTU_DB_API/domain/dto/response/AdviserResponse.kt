@@ -7,7 +7,8 @@ data class AdviserResponse(
     val id: UUID,
     val firstName: String,
     val lastName: String,
-    val fullName: String
+    val fullName: String,
+    val isAdviser: Boolean
 ) {
     companion object {
         fun fromEntity(entity: ProfileEntity): AdviserResponse {
@@ -15,7 +16,8 @@ data class AdviserResponse(
                 id = entity.id!!,
                 firstName = entity.firstName,
                 lastName = entity.lastName,
-                fullName = "${entity.firstName} ${entity.lastName}"
+                fullName = "${entity.firstName} ${entity.lastName}",
+                isAdviser = entity.isAdviser
             )
         }
     }

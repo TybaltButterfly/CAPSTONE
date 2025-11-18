@@ -1,53 +1,42 @@
-# TODO: Implement Full Monitor Records Module
+# TODO: Implement Teacher and Adviser Workflow – Encode, Submit & Validate Academic Records
 
-## Information Gathered
-- Frontend currently shows maintenance page with placeholder features.
-- Backend has no Monitor Records entities or endpoints.
-- Existing entities: SectionEntity (with adviser ProfileEntity), ProfileEntity, UserEntity.
-- No GradeEntity, AttendanceEntity, FeedbackEntity exist - need to create them.
-- Workflow: Teacher submits quarter package -> Reviewer approves/returns -> Admin publishes -> Locks records.
-- Authentication: JWT-based, admin-only for publish.
-- Database: PostgreSQL with relations.
+## Overview
+Implement the complete workflow for teachers to encode grades/feedback and submit quarter packages, and for advisers to validate and approve/return packages with remarks.
 
-## Plan
-### Backend Implementation
-- [x] Add enums: QuarterEnum (Q1/Q2/Q3/Q4), PackageStatusEnum (PENDING/APPROVED/RETURNED/PUBLISHED), ApprovalActionEnum (APPROVE/RETURN).
-- [x] Create GradeEntity: Relations to Student (ProfileEntity), Subject, Quarter, Section, grade value, status.
-- [x] Create AttendanceEntity: Relations to Student (ProfileEntity), Section, Quarter, attendance records (dates, status).
-- [x] Create FeedbackEntity: Relations to Student (ProfileEntity), Section, Quarter, teacher feedback text.
-- [x] Create QuarterPackage entity: Relations to Section, Quarter, status, submission date, adviser (ProfileEntity).
-- [x] Create RecordApproval entity: Relations to QuarterPackage, approver (ProfileEntity), action, remarks, timestamp.
-- [x] Create RecordRepository: Queries for packages and approvals.
-- [x] Create RecordService: Business logic for package operations, validation, locking.
-- [x] Create RecordController with endpoints:
-  - GET /api/records/pending: List pending packages for review.
-  - GET /api/records/{sectionId}/{quarter}: Get specific package details.
-  - PATCH /api/records/{packageId}/approve: Approve package.
-  - PATCH /api/records/{packageId}/return: Return with remarks.
-  - PATCH /api/records/{packageId}/publish: Publish package (admin only).
-  - GET /api/records/published: List published packages.
-- [x] Update API_ENDPOINTS.md with new endpoints documentation.
+## Tasks
 
-### Frontend Implementation
-- [x] Update MonitorRecordsComponent.tsx: Replace maintenance page with functional UI.
-- [x] Add data table with columns: Section, Adviser, Quarter, Date Submitted, Status, Actions.
-- [x] Add status badges (Pending: yellow, Approved: green, Returned: red, Published: blue).
-- [x] Add View Details modal: Show grades, attendance, feedback summary.
-- [x] Add Approve/Return actions: Modal for remarks on return.
-- [x] Add Publish button for admins: Confirmation modal.
-- [x] Add filters/search: By quarter, status, adviser/section.
-- [x] Integrate with existing UI components (data-table, modals, buttons).
-- [x] Add API service functions in services/records.service.ts.
-- [x] Handle loading states, errors, real-time updates.
+### Backend API Enhancements
+- [ ] **Grade Entity & Repository**: Create GradeEntity with student, subject, quarter, score fields
+- [ ] **Feedback Entity & Repository**: Create FeedbackEntity with student, subject, quarter, content fields
+- [ ] **Attendance Summary Integration**: Add attendance compilation logic to quarter packages
+- [ ] **Enhanced Quarter Package**: Update QuarterPackageEntity to include grades, feedback, attendance summary
+- [ ] **Adviser Validation Endpoints**: Add endpoints for advisers to review packages, approve/return with remarks
+- [ ] **Status Transition Logic**: Implement proper workflow status changes (Draft → Submitted → For Adviser → Approved/Returned → Published)
+- [ ] **Role-based Access Control**: Ensure teachers can only submit their own packages, advisers can only validate their advisory sections
 
-## Dependent Files to Edit
-- Backend: New files for entities, controller, service, repository.
-- Frontend: MonitorRecordsComponent.tsx, new service file, possibly new modal components.
+### Frontend Components
+- [ ] **Grade Encoding Component**: Create component for teachers to input quarterly grades per student/subject
+- [ ] **Feedback Encoding Component**: Create component for teachers to add written feedback per student
+- [ ] **Adviser Validation Dashboard**: Create component for advisers to review pending packages
+- [ ] **Package Review Modal**: Create modal for advisers to view package details and approve/return with remarks
+- [ ] **Adviser Sidebar Navigation**: Add adviser-specific navigation items (Validate Records, View Advisory Class, etc.)
+- [ ] **Status Tracking UI**: Update ManageQuarterPackagesComponent to show detailed status with remarks history
 
-## Followup Steps
-- [ ] Test backend endpoints with Postman.
-- [ ] Test frontend navigation and UI interactions.
-- [ ] Test workflow: Submit -> Approve/Return -> Publish.
-- [ ] Ensure locking: Published packages cannot be edited.
-- [ ] Update any references to old "grade-monitoring".
-- [ ] Deploy and verify integration.
+### Integration & Workflow
+- [ ] **Attendance Compilation**: Integrate daily attendance logs into quarterly summaries
+- [ ] **Package Compilation**: Auto-compile grades, feedback, and attendance when submitting package
+- [ ] **Adviser Assignment Logic**: Ensure packages are routed to correct adviser based on section
+- [ ] **Notification System**: Add notifications for status changes (submitted, approved, returned)
+- [ ] **Audit Trail**: Track all approval actions with timestamps and user info
+
+### Testing & Validation
+- [ ] **Workflow Testing**: Test complete teacher → adviser → admin workflow
+- [ ] **Role Permissions**: Verify proper access controls for each role
+- [ ] **Data Integrity**: Ensure grades/feedback are locked after submission
+- [ ] **UI/UX Testing**: Test all components and modals for proper functionality
+
+## Expected Outcomes
+- Streamlined workflow between teachers, advisers, and administrators
+- Prevention of unauthorized grade edits after submission
+- Transparent revision tracking with controlled access
+- Efficient communication and academic oversight

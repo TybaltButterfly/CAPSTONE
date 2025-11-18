@@ -380,6 +380,56 @@ class UserServiceImpl(
         return Pair(paginatedList, users.size.toLong())
     }
 
+    override fun getUsersWithEnrollments(
+        email: String?,
+        role: String?,
+        isAdviser: Boolean?,
+        page: Int,
+        size: Int
+    ): Pair<List<UserEntity>, Long> {
+        println("🔍 Searching users with enrollments - email: $email, role: $role, isAdviser: $isAdviser")
+
+        // Convert role string to enum (safe conversion)
+        val roleEnum = try {
+            role?.takeIf { it.isNotBlank() }?.let { com.kapston.CTU_DB_API.domain.Enums.Role.valueOf(it.uppercase()) }
+        } catch (e: IllegalArgumentException) {
+            println("⚠️ Invalid role value: $role. Ignoring role filter.")
+            null
+        }
+
+        // Fetch users based on filters
+        var users = when {
+            !email.isNullOrBlank() && roleEnum != null -> userRepo.findByEmailContainingAndRoleWithEnrollments(email, roleEnum)
+            !email.isNullOrBlank() -> userRepo.findByEmailContainingWithEnrollments(email)
+            roleEnum != null -> userRepo.findByRoleWithEnrollments(roleEnum)
+            else -> userRepo.findAllWithEnrollments()
+        }
+
+        // Apply isAdviser filter if specified
+        if (isAdviser != null) {
+            users = users.filter { user ->
+                val profile = user.profile
+                if (profile != null) {
+                    // Check if teacher is adviser by checking if they have sections assigned
+                    val isTeacherAdviser = sectionRepository.findByAdviserId(profile.id!!).isNotEmpty()
+                    isTeacherAdviser == isAdviser
+                } else {
+                    // If no profile, they can't be an adviser
+                    !isAdviser
+                }
+            }
+        }
+
+        println("📊 Found ${users.size} users with enrollments matching criteria")
+
+        // Manual pagination
+        val fromIndex = (page * size).coerceAtMost(users.size)
+        val toIndex = (fromIndex + size).coerceAtMost(users.size)
+        val paginatedList = users.subList(fromIndex, toIndex)
+
+        return Pair(paginatedList, users.size.toLong())
+    }
+
     override fun updateUser(
         id: UUID,
         email: String?,

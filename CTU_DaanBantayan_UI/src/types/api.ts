@@ -119,6 +119,7 @@ export interface ProfileResponse {
   parentName?: string;
   parentContact?: string;
   gradeLevel?: string;
+  isAdviser?: boolean;
 }
 
 export interface CreateProfileRequest {

@@ -34,6 +34,14 @@ interface UserService {
         size: Int
     ): Pair<List<UserEntity>, Long>
 
+    fun getUsersWithEnrollments(
+        email: String?,
+        role: String?,
+        isAdviser: Boolean?,
+        page: Int,
+        size: Int
+    ): Pair<List<UserEntity>, Long>
+
     fun updateUser(id: UUID, email: String?, gradeLevel: String?, sectionName: String?): UserEntity
     fun getUserWithEnrollments(id: UUID): UserEntity?
 }

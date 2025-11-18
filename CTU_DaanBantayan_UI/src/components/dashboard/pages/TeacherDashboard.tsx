@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { AppSidebar, NavigationItem } from "@/components/dashboard/app-sidebar";
 import { SiteHeader } from "@/components/dashboard/site-header";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
@@ -18,7 +18,17 @@ import { ScheduleResponse } from "@/types/api";
 export default function TeacherDashboard() {
   const [activeView, setActiveView] = useState<NavigationItem>("dashboard");
   const [selectedSchedule, setSelectedSchedule] = useState<ScheduleResponse | null>(null);
-  const { user } = useAuth();
+  const { user, profile, refreshProfile } = useAuth();
+
+  // Ensure profile is loaded and refresh to get latest isAdviser status
+  useEffect(() => {
+    if (!profile) {
+      refreshProfile();
+    } else {
+      // Refresh profile to ensure isAdviser is up to date with current section assignments
+      refreshProfile();
+    }
+  }, [profile, refreshProfile]);
 
   const handleNavigation = (item: NavigationItem) => {
     setActiveView(item);
@@ -55,6 +65,8 @@ export default function TeacherDashboard() {
         return <ReportsComponent />;
       case "settings":
         return <SettingsComponent />;
+      case "adviser-dashboard":
+        return <MaintainancePage />; // Placeholder for adviser dashboard
       default:
         return <DashboardHomeComponent />;
     }
@@ -73,6 +85,7 @@ export default function TeacherDashboard() {
         onNavigate={handleNavigation}
         activeItem={activeView}
         role={user?.role}
+        isAdviser={profile?.isAdviser}
       />
       <SidebarInset>
         <SiteHeader activeItem={activeView} />

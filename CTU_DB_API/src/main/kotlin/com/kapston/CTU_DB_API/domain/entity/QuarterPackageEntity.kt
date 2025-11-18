@@ -57,7 +57,8 @@ class QuarterPackageEntity(
                 id = it.id!!,
                 firstName = it.firstName,
                 lastName = it.lastName,
-                fullName = "${it.firstName} ${it.lastName}"
+                fullName = "${it.firstName} ${it.lastName}",
+                isAdviser = it.isAdviser
             )
         },
         createdAt = createdAt,

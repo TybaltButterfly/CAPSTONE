@@ -49,6 +49,9 @@ class ProfileEntity(
     @Column(name = "grade_level")
     var gradeLevel: String? = null,
 
+    @Column(name = "is_adviser", nullable = false)
+    var isAdviser: Boolean = false,
+
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     var id: UUID? = null,

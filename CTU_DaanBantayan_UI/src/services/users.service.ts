@@ -484,6 +484,52 @@ class UsersService {
   }
 
   /**
+   * Get all adviser teachers (teachers who have sections assigned)
+   */
+  async getAdviserTeachers(
+    params: { page?: number; size?: number } = {}
+  ): Promise<SystemUsersResponse> {
+    try {
+      const queryParams = new URLSearchParams();
+
+      queryParams.append("role", Role.TEACHER);
+      queryParams.append("isAdviser", "true");
+
+      if (params.page !== undefined)
+        queryParams.append("page", params.page.toString());
+      if (params.size !== undefined)
+        queryParams.append("size", params.size.toString());
+
+      const url = `/api/users/system-users${queryParams.toString() ? `?${queryParams.toString()}` : ""}`;
+
+      console.log("📡 Making GET request to:", url);
+      console.log("📡 Query params:", Object.fromEntries(queryParams));
+
+      const response = await apiClient.get<SystemUsersResponse>(url);
+
+      console.log("👨‍🏫 Adviser teachers API response:", response);
+      console.log("👨‍🏫 Adviser teachers response data:", response.data);
+      console.log(
+        "👨‍🏫 Number of adviser teachers in response:",
+        response.data.content?.length || 0
+      );
+
+      return response.data;
+    } catch (error) {
+      console.error("❌ getAdviserTeachers failed:", error);
+      if (error instanceof ApiError) {
+        console.error("❌ API Error details:", {
+          status: error.status,
+          message: error.message,
+          details: error.details,
+        });
+        throw new Error(this.getErrorMessage(error));
+      }
+      throw new Error("Failed to get adviser teachers");
+    }
+  }
+
+  /**
    * Validate UUID format
    */
   private isValidUUID(uuid: string): boolean {

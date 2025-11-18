@@ -186,7 +186,8 @@ class RecordServiceImplementation(
                 id = it.id!!,
                 firstName = it.firstName,
                 lastName = it.lastName,
-                fullName = "${it.firstName} ${it.lastName}"
+                fullName = "${it.firstName} ${it.lastName}",
+                isAdviser = it.isAdviser
             )
         },
         createdAt = createdAt,
@@ -200,7 +201,8 @@ class RecordServiceImplementation(
             id = approver.id!!,
             firstName = approver.firstName,
             lastName = approver.lastName,
-            fullName = "${approver.firstName} ${approver.lastName}"
+            fullName = "${approver.firstName} ${approver.lastName}",
+            isAdviser = approver.isAdviser
         ),
         action = action,
         remarks = remarks,

@@ -202,12 +202,13 @@ fun getAllSystemUsers(
     @CookieValue("jwt") jwt: String,
     @RequestParam(required = false) email: String?,
     @RequestParam(required = false) role: String?,
+    @RequestParam(required = false) isAdviser: Boolean?,
     @RequestParam(defaultValue = "0") page: Int,
     @RequestParam(defaultValue = "10") size: Int
 ): ResponseEntity<Map<String, Any>> {
     jwtUtils.validateAccessToken(jwt)
 
-    val (users, totalElements) = userService.getUsersWithEnrollments(email, role, page, size)
+    val (users, totalElements) = userService.getUsersWithEnrollments(email, role, isAdviser, page, size)
 
     val response = mapOf(
         "content" to users.map { UserResponse.fromEntity(it) },  // <- convert to UserResponse

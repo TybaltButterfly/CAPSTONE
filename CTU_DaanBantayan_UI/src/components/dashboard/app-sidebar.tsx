@@ -46,6 +46,7 @@ export type NavigationItem =
   | "acknowledgements"
   | "profile"
   | "request-corrections"
+  | "adviser-dashboard"
   | string; // Allow parameterized navigation like "manage-class-list:sectionId"
 
 interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
@@ -53,12 +54,14 @@ interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
   activeItem?: NavigationItem;
   isAdmin?: boolean;
   role?: string;
+  isAdviser?: boolean;
 }
 export function AppSidebar({
   onNavigate,
   activeItem,
   isAdmin,
   role,
+  isAdviser,
   ...props
 }: AppSidebarProps) {
   const { setOpenMobile } = useSidebar();
@@ -173,26 +176,24 @@ export function AppSidebar({
                 </SidebarMenu>
               </SidebarGroup>
             </>
-          ) : role !== "TEACHER" && (
+          ) : role === "ADMIN" ? (
             <>
               {/* Management Section */}
               <SidebarGroup>
                 <SidebarGroupLabel>Management</SidebarGroupLabel>
                 <SidebarMenu>
-                  {role === "ADMIN" && (
-                    <SidebarMenuItem>
-                      <SidebarMenuButton
-                        onClick={() => handleNavigation("manage-users-reusable")}
-                        className={
-                          activeItem === "manage-users-reusable"
-                            ? "bg-sidebar-accent text-sidebar-accent-foreground"
-                            : "cursor-pointer"
-                        }>
-                        <IconUsers />
-                        <span>Manage Users</span>
-                      </SidebarMenuButton>
-                    </SidebarMenuItem>
-                  )}
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      onClick={() => handleNavigation("manage-users-reusable")}
+                      className={
+                        activeItem === "manage-users-reusable"
+                          ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                          : "cursor-pointer"
+                      }>
+                      <IconUsers />
+                      <span>Manage Users</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
                   <SidebarMenuItem>
                     <SidebarMenuButton
                       onClick={() => handleNavigation("manage-sections")}
@@ -233,7 +234,7 @@ export function AppSidebar({
                 </SidebarMenu>
               </SidebarGroup>
             </>
-          )}
+          ) : null}
 
           {role !== "STUDENT" && (
             <>
@@ -359,6 +360,16 @@ export function AppSidebar({
                 </SidebarMenu>
               </SidebarGroup>
             </>
+          )}
+
+          {/* Adviser Panel - Only visible for adviser teachers */}
+          {role === "TEACHER" && isAdviser && (
+            <SidebarGroup>
+              <SidebarGroupLabel>Adviser</SidebarGroupLabel>
+              <SidebarMenu>
+                {/* Empty for now as requested */}
+              </SidebarMenu>
+            </SidebarGroup>
           )}
 
           {/* Reports and Settings */}

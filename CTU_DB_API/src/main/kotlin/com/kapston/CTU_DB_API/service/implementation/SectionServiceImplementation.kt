@@ -86,6 +86,7 @@ class SectionServiceImplementation(
                         parentName = null,
                         parentContact = null,
                         gradeLevel = null,
+                        isAdviser = false,
                         user = null,
                         createdAt = null,
                         updatedAt = null
@@ -260,9 +261,14 @@ class SectionServiceImplementation(
                 id = adviserId,
                 firstName = adviserFirstName,
                 lastName = adviserLastName,
-                fullName = "$adviserFirstName $adviserLastName".trim()
+                fullName = "$adviserFirstName $adviserLastName".trim(),
+                isAdviser = adviserEntity?.isAdviser ?: false
             ) else null,
             dependencies = dependencyDetails
         )
+    }
+
+    override fun isTeacherAdviser(profileId: UUID): Boolean {
+        return sectionRepository.findByAdviserId(profileId).isNotEmpty()
     }
 }
