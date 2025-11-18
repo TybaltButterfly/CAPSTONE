@@ -1,5 +1,6 @@
 package com.kapston.CTU_DB_API.service.implementation
 
+import com.kapston.CTU_DB_API.domain.entity.SchoolProfileEntity
 import com.kapston.CTU_DB_API.controller.WebSocketController
 import com.kapston.CTU_DB_API.model.*
 import com.kapston.CTU_DB_API.repository.*
@@ -104,10 +105,18 @@ class SettingsServiceImplementation(
     // School Year Quarter Management
     override fun getActiveQuarter(): SchoolYearQuarter? = schoolYearQuarterRepo.findFirstByStatusOrderByCreatedAtDesc(QuarterStatus.ACTIVE)
 
-    override fun getQuartersBySchoolYear(schoolYearId: Long): List<SchoolYearQuarter> = schoolYearQuarterRepo.findBySchoolYearId(schoolYearId)
+    override fun getQuartersBySchoolYear(schoolYearId: Long): List<SchoolYearQuarterDto> = schoolYearQuarterRepo.findQuartersAsDtoBySchoolYearId(schoolYearId)
 
     @Transactional
     override fun createQuarter(quarter: SchoolYearQuarter): SchoolYearQuarter {
+        logger.info("Creating quarter: ${quarter.quarter} for school year ID: ${quarter.schoolYear.id}")
+
+        // Load the full school year entity from database to ensure data integrity
+        val schoolYear = schoolYearRepo.findById(quarter.schoolYear.id)
+            .orElseThrow { IllegalArgumentException("School year with id ${quarter.schoolYear.id} not found") }
+
+        logger.debug("Loaded school year: ${schoolYear.startDate.year}-${schoolYear.endDate.year}")
+
         // Validate quarter dates
         if (quarter.endDate.isBefore(quarter.startDate)) {
             throw IllegalArgumentException("End date must be after start date")
@@ -119,7 +128,7 @@ class SettingsServiceImplementation(
                 throw IllegalArgumentException("Custom months must be between 1 and 12")
             }
             // Check for overlapping custom months within the same school year
-            val schoolYearQuarters = schoolYearQuarterRepo.findBySchoolYearId(quarter.schoolYear.id)
+            val schoolYearQuarters = schoolYearQuarterRepo.findBySchoolYearId(schoolYear.id)
             val overlappingMonths = schoolYearQuarters.flatMap { it.customMonths }.intersect(quarter.customMonths)
             if (overlappingMonths.isNotEmpty()) {
                 throw IllegalArgumentException("Custom months ${overlappingMonths.joinToString()} are already assigned to another quarter in this school year")
@@ -127,12 +136,17 @@ class SettingsServiceImplementation(
         }
 
         // Ensure no duplicate quarters for the same school year
-        val existing = schoolYearQuarterRepo.findBySchoolYearIdAndQuarter(quarter.schoolYear.id, quarter.quarter)
+        val existing = schoolYearQuarterRepo.findBySchoolYearIdAndQuarter(schoolYear.id, quarter.quarter)
         if (existing != null) {
             throw IllegalArgumentException("Quarter ${quarter.quarter} already exists for this school year")
         }
 
-        return schoolYearQuarterRepo.save(quarter)
+        // Create the quarter with the properly loaded school year
+        val quarterToCreate = quarter.copy(schoolYear = schoolYear)
+        val savedQuarter = schoolYearQuarterRepo.save(quarterToCreate)
+
+        logger.info("Successfully created quarter: ${savedQuarter.quarter} with ID: ${savedQuarter.id}")
+        return savedQuarter
     }
 
     @Transactional
@@ -204,30 +218,34 @@ class SettingsServiceImplementation(
     }
 
     // School Profile Management
-    override fun getSchoolProfile(): SchoolProfile =
+    override fun getSchoolProfile(): SchoolProfileEntity =
         schoolProfileRepo.findFirstByOrderByUpdatedAtDesc()
-            ?: schoolProfileRepo.save(SchoolProfile(
-                name = "Academia de San Martin",
-                address = "Daanbantayan, Cebu",
-                contactInfo = "info@adsm.com",
-                email = null,
-                officeHours = null,
-                logoUrl = null,
-                themeColors = mapOf()
-            ))
+            ?: schoolProfileRepo.save(
+                SchoolProfileEntity(
+                    name = "Academia de San Martin",
+                    address = "Daanbantayan, Cebu",
+                    contactInfo = "info@adsm.com",
+                    email = null,
+                    officeHours = null,
+                    logoUrl = null,
+                    themeColors = mapOf()
+                )
+            )
 
-    override fun updateSchoolProfile(profile: SchoolProfile): SchoolProfile {
+    override fun updateSchoolProfile(profile: SchoolProfileEntity): SchoolProfileEntity {
         val existing = getSchoolProfile()
-        return schoolProfileRepo.save(existing.copy(
-            name = profile.name,
-            address = profile.address,
-            contactInfo = profile.contactInfo,
-            email = profile.email,
-            officeHours = profile.officeHours,
-            logoUrl = profile.logoUrl,
-            themeColors = profile.themeColors,
-            updatedAt = LocalDateTime.now()
-        ))
+        return schoolProfileRepo.save(
+            existing.copy(
+                name = profile.name,
+                address = profile.address,
+                contactInfo = profile.contactInfo,
+                email = profile.email,
+                officeHours = profile.officeHours,
+                logoUrl = profile.logoUrl,
+                themeColors = profile.themeColors,
+                updatedAt = LocalDateTime.now()
+            )
+        )
     }
 
     override fun deleteSchoolProfile(id: Long) = schoolProfileRepo.deleteById(id)

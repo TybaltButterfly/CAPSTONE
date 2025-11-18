@@ -13,7 +13,7 @@ interface SettingsService {
 
     // School Year Quarter Management
     fun getActiveQuarter(): SchoolYearQuarter?
-    fun getQuartersBySchoolYear(schoolYearId: Long): List<SchoolYearQuarter>
+    fun getQuartersBySchoolYear(schoolYearId: Long): List<SchoolYearQuarterDto>
     fun createQuarter(quarter: SchoolYearQuarter): SchoolYearQuarter
     fun activateQuarter(id: Long): SchoolYearQuarter
     fun closeQuarter(id: Long): SchoolYearQuarter

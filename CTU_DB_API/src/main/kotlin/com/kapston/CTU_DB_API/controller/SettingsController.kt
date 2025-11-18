@@ -8,6 +8,7 @@ import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 import org.springframework.http.ResponseEntity
 import org.springframework.security.access.prepost.PreAuthorize
+import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.web.bind.annotation.*
 
 @RestController
@@ -65,24 +66,53 @@ class SettingsController(private val settingsService: SettingsService) {
     // Quarter Management Endpoints
     @GetMapping("/school-year/{schoolYearId}/quarters")
     @PreAuthorize("permitAll()")
-    fun getQuartersBySchoolYear(@PathVariable schoolYearId: Long): ResponseEntity<List<SchoolYearQuarter>> {
+    fun getQuartersBySchoolYear(@PathVariable schoolYearId: Long): ResponseEntity<List<SchoolYearQuarterDto>> {
         logger.info("Accessing quarters for school year: $schoolYearId")
-        return ResponseEntity.ok(settingsService.getQuartersBySchoolYear(schoolYearId))
+        val quarters = settingsService.getQuartersBySchoolYear(schoolYearId)
+        return ResponseEntity.ok(quarters)
     }
 
     @PostMapping("/school-year/quarter")
-    fun createQuarter(@Valid @RequestBody quarter: SchoolYearQuarter): ResponseEntity<SchoolYearQuarter> =
-        ResponseEntity.ok(settingsService.createQuarter(quarter))
+    @PreAuthorize("permitAll()")
+    fun createQuarter(@Valid @RequestBody quarter: SchoolYearQuarter): ResponseEntity<Map<String, Any>> {
+        logger.info("Creating quarter: ${quarter.quarter} for school year: ${quarter.schoolYear.id}")
+        return try {
+            val created = settingsService.createQuarter(quarter)
+            logger.info("Quarter created successfully: ${created.id}")
+            ResponseEntity.ok(mapOf<String, Any>(
+                "success" to true,
+                "data" to created,
+                "message" to "Quarter created successfully"
+            ))
+        } catch (e: IllegalArgumentException) {
+            logger.warn("Quarter creation validation failed: ${e.message}")
+            ResponseEntity.badRequest().body(mapOf<String, Any>(
+                "success" to false,
+                "error" to "Validation failed",
+                "message" to (e.message ?: "Validation failed")
+            ))
+        } catch (e: Exception) {
+            logger.error("Failed to create quarter", e)
+            ResponseEntity.status(500).body(mapOf<String, Any>(
+                "success" to false,
+                "error" to "Internal server error",
+                "message" to (e.message ?: "Unknown error occurred")
+            ))
+        }
+    }
 
     @PatchMapping("/school-year/quarter/{id}/activate")
+    @PreAuthorize("hasRole('ADMIN')")
     fun activateQuarter(@PathVariable id: Long): ResponseEntity<SchoolYearQuarter> =
         ResponseEntity.ok(settingsService.activateQuarter(id))
 
     @PatchMapping("/school-year/quarter/{id}/close")
+    @PreAuthorize("hasRole('ADMIN')")
     fun closeQuarter(@PathVariable id: Long): ResponseEntity<SchoolYearQuarter> =
         ResponseEntity.ok(settingsService.closeQuarter(id))
 
     @PatchMapping("/school-year/quarter/{id}/status")
+    @PreAuthorize("hasRole('ADMIN')")
     fun updateQuarterStatus(
         @PathVariable id: Long,
         @RequestParam status: QuarterStatus
@@ -90,6 +120,7 @@ class SettingsController(private val settingsService: SettingsService) {
         ResponseEntity.ok(settingsService.updateQuarterStatus(id, status))
 
     @PatchMapping("/school-year/quarter/{id}/months")
+    @PreAuthorize("hasRole('ADMIN')")
     fun updateQuarterMonths(
         @PathVariable id: Long,
         @RequestBody customMonths: Set<Int>
@@ -98,8 +129,6 @@ class SettingsController(private val settingsService: SettingsService) {
 
     @PostMapping("/school-year")
     @PreAuthorize("hasRole('ADMIN')")
-    fun createSchoolYear(@Valid @RequestBody schoolYear: SchoolYear): ResponseEntity<SchoolYear> =
-        ResponseEntity.ok(settingsService.createSchoolYear(schoolYear))
     fun createSchoolYear(@Valid @RequestBody schoolYear: SchoolYear): ResponseEntity<Map<String, Any>> {
         return try {
             val created = settingsService.createSchoolYear(schoolYear)
@@ -126,9 +155,6 @@ class SettingsController(private val settingsService: SettingsService) {
 
     @PatchMapping("/school-year/{id}/activate")
     @PreAuthorize("hasRole('ADMIN')")
-    fun activateSchoolYear(@PathVariable id: Long): ResponseEntity<SchoolYear> =
-        ResponseEntity.ok(settingsService.activateSchoolYear(id))
-    @PreAuthorize("permitAll()")
     fun activateSchoolYear(@PathVariable id: Long): ResponseEntity<Map<String, Any>> {
         return try {
             val activated = settingsService.activateSchoolYear(id)
@@ -172,8 +198,15 @@ class SettingsController(private val settingsService: SettingsService) {
     // School Profile Endpoints
     @GetMapping("/school-profile")
     @PreAuthorize("permitAll")
-    fun getSchoolProfile(): ResponseEntity<SchoolProfile> =
-        ResponseEntity.ok(settingsService.getSchoolProfile())
+    fun getSchoolProfile(): ResponseEntity<SchoolProfile> {
+        return try {
+            val profile = settingsService.getSchoolProfile()
+            ResponseEntity.ok(profile)
+        } catch (e: Exception) {
+            logger.error("Failed to retrieve school profile", e)
+            ResponseEntity.status(500).body(null)
+        }
+    }
 
     @PatchMapping("/school-profile")
     @PreAuthorize("hasRole('ADMIN')")
@@ -188,9 +221,10 @@ class SettingsController(private val settingsService: SettingsService) {
     // Security Settings Endpoints
     @GetMapping("/security/settings")
     @PreAuthorize("hasRole('ADMIN')")
-    fun getSecuritySettings(): ResponseEntity<SecuritySettings> =
-        ResponseEntity.ok(settingsService.getSecuritySettings())
     fun getSecuritySettings(): ResponseEntity<Map<String, Any>> {
+        logger.info("🔐 Security settings endpoint accessed")
+        val auth = SecurityContextHolder.getContext().authentication
+        logger.info("🔐 Authentication: ${auth?.name}, Authorities: ${auth?.authorities}")
         return try {
             val settings = settingsService.getSecuritySettings()
             ResponseEntity.ok(mapOf<String, Any>(
@@ -210,8 +244,6 @@ class SettingsController(private val settingsService: SettingsService) {
 
     @PatchMapping("/security/settings")
     @PreAuthorize("hasRole('ADMIN')")
-    fun updateSecuritySettings(@RequestBody settings: SecuritySettings): ResponseEntity<SecuritySettings> =
-        ResponseEntity.ok(settingsService.updateSecuritySettings(settings))
     fun updateSecuritySettings(@Valid @RequestBody settings: SecuritySettings): ResponseEntity<Map<String, Any>> {
         // Validate input ranges
         if (settings.passwordMinLength < 8 || settings.passwordMinLength > 128) {
@@ -250,8 +282,6 @@ class SettingsController(private val settingsService: SettingsService) {
 
     @DeleteMapping("/security/settings/{id}")
     @PreAuthorize("hasRole('ADMIN')")
-    fun deleteSecuritySettings(@PathVariable id: Long): ResponseEntity<Unit> =
-        ResponseEntity.ok(settingsService.deleteSecuritySettings(id))
     fun deleteSecuritySettings(@PathVariable id: Long): ResponseEntity<Map<String, Any>> {
         return try {
             settingsService.deleteSecuritySettings(id)

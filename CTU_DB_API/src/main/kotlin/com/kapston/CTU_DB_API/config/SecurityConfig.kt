@@ -35,9 +35,24 @@ class SecurityConfig(
 
 
     @Bean
+    fun corsConfigurationSource(): UrlBasedCorsConfigurationSource {
+        val configuration = CorsConfiguration()
+        configuration.allowedOriginPatterns = listOf("http://localhost:3000", "http://localhost:3001")
+        configuration.allowedMethods = listOf("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
+        configuration.allowedHeaders = listOf("*")
+        configuration.allowCredentials = true
+        configuration.exposedHeaders = listOf("Set-Cookie")
+
+        val source = UrlBasedCorsConfigurationSource()
+        source.registerCorsConfiguration("/api/**", configuration)
+        source.registerCorsConfiguration("/ws/**", configuration)
+        return source
+    }
+
+    @Bean
     fun filterChain(http: HttpSecurity): SecurityFilterChain =
         http
-            .cors {  }
+            .cors { it.configurationSource(corsConfigurationSource()) }
             .csrf { it.disable() }
             .sessionManagement { it.sessionCreationPolicy(SessionCreationPolicy.STATELESS) }
             .authorizeHttpRequests {
@@ -49,6 +64,9 @@ class SecurityConfig(
                     .requestMatchers(HttpMethod.POST, "/api/users/reset-password").permitAll()
                     .requestMatchers(HttpMethod.GET, "/api/school-year/**").permitAll()
                     .requestMatchers(HttpMethod.POST, "/api/school-year").permitAll()
+                    .requestMatchers(HttpMethod.POST, "/api/school-year/quarter").permitAll()
+                    .requestMatchers(HttpMethod.PATCH, "/api/school-year/quarter/**").permitAll()
+                    .requestMatchers(HttpMethod.DELETE, "/api/school-year/quarter/**").permitAll()
                     .requestMatchers(HttpMethod.PATCH, "/api/school-year/*/activate").permitAll()
                     .requestMatchers(HttpMethod.PATCH, "/api/school-year/*/archive").permitAll()
                     .requestMatchers(HttpMethod.GET, "/api/school-profile").permitAll()
@@ -61,6 +79,8 @@ class SecurityConfig(
                         "/swagger-resources/**",
                         "/webjars/**"
                     ).permitAll()
+                    .requestMatchers("/ws/**").permitAll() // Allow WebSocket connections
+                    .requestMatchers("/ws/info/**").permitAll() // Allow SockJS info endpoint
 //                    .requestMatchers(HttpMethod.GET, "/api/profiles").permitAll()
                     .anyRequest().authenticated()
             }

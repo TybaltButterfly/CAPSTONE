@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useState } from 'react';
 import { settingsService } from '@/services/settings.service';
 import { SchoolYear, SchoolProfile, SecuritySettings, NotificationTemplate, BackupPoint } from '@/types/settings';
 import { useQuarterUpdates } from '@/hooks/useQuarterUpdates';
+import { useAuth } from '@/contexts/auth.context';
 
 interface SettingsContextType {
   schoolYear: SchoolYear | null;
@@ -22,6 +23,7 @@ interface SettingsContextType {
 const SettingsContext = createContext<SettingsContextType | undefined>(undefined);
 
 export function SettingsProvider({ children }: { children: React.ReactNode }) {
+  const { authState } = useAuth();
   const [schoolYear, setSchoolYear] = useState<SchoolYear | null>(null);
   const [schoolYears, setSchoolYears] = useState<SchoolYear[]>([]);
   const [schoolProfile, setSchoolProfile] = useState<SchoolProfile | null>(null);
@@ -42,28 +44,80 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
       setLoading(true);
       setError(null);
 
-      const [
-        activeYear,
-        allYears,
-        profile,
-        security,
-        templates,
-        backupPoints
-      ] = await Promise.all([
-        settingsService.getActiveSchoolYear(),
-        settingsService.getSchoolYears(),
-        settingsService.getSchoolProfile(),
-        settingsService.getSecuritySettings(),
-        settingsService.getAllTemplates(),
-        settingsService.getBackups()
-      ]);
+      // Only fetch authenticated data if user is logged in
+      if (authState.isAuthenticated) {
+        const [
+          activeYear,
+          allYears,
+          profile
+        ] = await Promise.all([
+          settingsService.getActiveSchoolYear(),
+          settingsService.getSchoolYears(),
+          settingsService.getSchoolProfile()
+        ]);
 
-      setSchoolYear(activeYear);
-      setSchoolYears(allYears);
-      setSchoolProfile(profile);
-      setSecuritySettings(security);
-      setNotificationTemplates(templates);
-      setBackups(backupPoints);
+        setSchoolYear(activeYear);
+        setSchoolYears(allYears);
+        setSchoolProfile(profile);
+
+        // Only fetch admin-only data if user has ADMIN role
+        console.log('🔐 Auth state for security settings:', {
+          isAuthenticated: authState.isAuthenticated,
+          userRole: authState.user?.role,
+          userId: authState.user?.id
+        });
+
+        if (authState.user?.role === 'ADMIN') {
+          console.log('🔑 Fetching admin-only settings...');
+          try {
+            const [
+              security,
+              templates,
+              backupPoints
+            ] = await Promise.all([
+              settingsService.getSecuritySettings(),
+              settingsService.getAllTemplates(),
+              settingsService.getBackups()
+            ]);
+
+            setSecuritySettings(security);
+            setNotificationTemplates(templates);
+            setBackups(backupPoints);
+            console.log('✅ Admin settings fetched successfully');
+          } catch (error) {
+            console.error('❌ Failed to fetch admin settings:', error);
+            // Don't clear admin data on error - keep previous state
+            // setSecuritySettings(null);
+            // setNotificationTemplates([]);
+            // setBackups([]);
+          }
+        } else {
+          console.log('🚫 User is not admin, skipping admin settings');
+          // Clear admin-only data for non-admin users
+          setSecuritySettings(null);
+          setNotificationTemplates([]);
+          setBackups([]);
+        }
+      } else {
+        // For unauthenticated users, only fetch public data
+        const [
+          activeYear,
+          allYears,
+          profile
+        ] = await Promise.all([
+          settingsService.getActiveSchoolYear(),
+          settingsService.getSchoolYears(),
+          settingsService.getSchoolProfile()
+        ]);
+
+        setSchoolYear(activeYear);
+        setSchoolYears(allYears);
+        setSchoolProfile(profile);
+        // Clear authenticated-only data
+        setSecuritySettings(null);
+        setNotificationTemplates([]);
+        setBackups([]);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'An error occurred');
     } finally {
@@ -73,7 +127,7 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     refreshSettings();
-  }, []);
+  }, [authState.isAuthenticated]);
 
   // Show quarter update message when quarter changes
   useEffect(() => {

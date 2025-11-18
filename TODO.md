@@ -1,53 +1,63 @@
-# TODO: Implement Full Monitor Records Module
+# Quarter Creation Fix - Implementation Plan
 
-## Information Gathered
-- Frontend currently shows maintenance page with placeholder features.
-- Backend has no Monitor Records entities or endpoints.
-- Existing entities: SectionEntity (with adviser ProfileEntity), ProfileEntity, UserEntity.
-- No GradeEntity, AttendanceEntity, FeedbackEntity exist - need to create them.
-- Workflow: Teacher submits quarter package -> Reviewer approves/returns -> Admin publishes -> Locks records.
-- Authentication: JWT-based, admin-only for publish.
-- Database: PostgreSQL with relations.
+## Overview
+Fix the quarter creation issue where admins cannot create quarters due to data structure problems and potential authentication/CORS issues.
 
-## Plan
-### Backend Implementation
-- [x] Add enums: QuarterEnum (Q1/Q2/Q3/Q4), PackageStatusEnum (PENDING/APPROVED/RETURNED/PUBLISHED), ApprovalActionEnum (APPROVE/RETURN).
-- [x] Create GradeEntity: Relations to Student (ProfileEntity), Subject, Quarter, Section, grade value, status.
-- [x] Create AttendanceEntity: Relations to Student (ProfileEntity), Section, Quarter, attendance records (dates, status).
-- [x] Create FeedbackEntity: Relations to Student (ProfileEntity), Section, Quarter, teacher feedback text.
-- [x] Create QuarterPackage entity: Relations to Section, Quarter, status, submission date, adviser (ProfileEntity).
-- [x] Create RecordApproval entity: Relations to QuarterPackage, approver (ProfileEntity), action, remarks, timestamp.
-- [x] Create RecordRepository: Queries for packages and approvals.
-- [x] Create RecordService: Business logic for package operations, validation, locking.
-- [x] Create RecordController with endpoints:
-  - GET /api/records/pending: List pending packages for review.
-  - GET /api/records/{sectionId}/{quarter}: Get specific package details.
-  - PATCH /api/records/{packageId}/approve: Approve package.
-  - PATCH /api/records/{packageId}/return: Return with remarks.
-  - PATCH /api/records/{packageId}/publish: Publish package (admin only).
-  - GET /api/records/published: List published packages.
-- [x] Update API_ENDPOINTS.md with new endpoints documentation.
+## Root Cause Analysis
+- **Primary Issue**: Frontend sends incomplete `schoolYear` object with empty `startDate` and `endDate` strings, causing backend validation to fail
+- **Secondary Issue**: Potential authentication/CORS problems with cookie transmission for POST requests
+- **Error**: Generic "Network error" masking the actual data validation failure
 
-### Frontend Implementation
-- [x] Update MonitorRecordsComponent.tsx: Replace maintenance page with functional UI.
-- [x] Add data table with columns: Section, Adviser, Quarter, Date Submitted, Status, Actions.
-- [x] Add status badges (Pending: yellow, Approved: green, Returned: red, Published: blue).
-- [x] Add View Details modal: Show grades, attendance, feedback summary.
-- [x] Add Approve/Return actions: Modal for remarks on return.
-- [x] Add Publish button for admins: Confirmation modal.
-- [x] Add filters/search: By quarter, status, adviser/section.
-- [x] Integrate with existing UI components (data-table, modals, buttons).
-- [x] Add API service functions in services/records.service.ts.
-- [x] Handle loading states, errors, real-time updates.
+## Implementation Plan
 
-## Dependent Files to Edit
-- Backend: New files for entities, controller, service, repository.
-- Frontend: MonitorRecordsComponent.tsx, new service file, possibly new modal components.
+### Phase 1: Fix Data Structure Issue
+- [x] Update QuarterManagement.tsx to fetch and include proper schoolYear data (startDate, endDate, termType, isActive, isArchived)
+- [x] Ensure the quarter creation payload matches backend expectations
 
-## Followup Steps
-- [ ] Test backend endpoints with Postman.
-- [ ] Test frontend navigation and UI interactions.
-- [ ] Test workflow: Submit -> Approve/Return -> Publish.
-- [ ] Ensure locking: Published packages cannot be edited.
-- [ ] Update any references to old "grade-monitoring".
-- [ ] Deploy and verify integration.
+### Phase 2: Backend Validation Improvements
+- [x] Review and improve error handling in SettingsController.kt for quarter creation
+- [x] Add better validation messages for schoolYear entity requirements
+
+### Phase 3: JWT Filter Fix for Public Endpoints
+- [x] Fix JwtAuthenticationFilter to properly skip JWT processing for public endpoints
+- [x] Add debug logging to verify endpoint filtering
+- [x] Update public endpoints list to include all necessary paths
+
+### Phase 4: Authentication/CORS Verification
+- [x] Verify CORS configuration in SecurityConfig.kt supports credentials for POST requests
+- [x] Confirm JWT cookie handling in JwtAuthenticationFilter.kt
+- [ ] Test admin authentication flow for quarter creation endpoint (server memory issues preventing testing)
+
+### Phase 5: Frontend Error Handling
+- [x] Improve error handling in settings.service.ts for data validation failures
+- [x] Add specific error messages for 400 (validation) responses
+- [x] Update api-client.ts if needed for better error reporting
+
+### Phase 6: Testing and Validation
+- [x] Fixed enum import issue - removed duplicate Quarter enum from Settings.kt
+- [x] Server compilation successful - no more memory issues
+- [ ] Test quarter creation with admin user (server now starting successfully)
+- [ ] Verify data structure is correct
+- [ ] Test CORS preflight requests
+- [ ] Validate error handling for validation failures
+- [ ] Confirm data persistence and UI updates
+
+## Files to Modify
+- CTU_DaanBantayan_UI/src/components/dashboard/settings/QuarterManagement.tsx
+- CTU_DB_API/src/main/kotlin/com/kapston/CTU_DB_API/controller/SettingsController.kt
+- CTU_DB_API/src/main/kotlin/com/kapston/CTU_DB_API/config/SecurityConfig.kt (if needed)
+- CTU_DaanBantayan_UI/src/services/settings.service.ts (if needed)
+
+## Success Criteria
+- Admin users can successfully create quarters
+- Proper error messages for data validation failures
+- JWT cookies are sent with cross-origin requests
+- No "Network error" for data structure issues
+- Quarter creation succeeds with correct data
+
+## Testing Checklist
+- [ ] Admin login works
+- [ ] Quarter creation succeeds with proper data
+- [ ] Validation errors show specific messages
+- [ ] CORS headers are correct
+- [ ] Data structure matches backend expectations

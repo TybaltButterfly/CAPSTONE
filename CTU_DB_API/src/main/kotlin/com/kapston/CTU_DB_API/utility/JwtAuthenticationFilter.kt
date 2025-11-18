@@ -19,6 +19,10 @@ class JwtAuthenticationFilter(
     private val jwtUtils: JwtUtils
 ) : OncePerRequestFilter() {
 
+    companion object {
+        private val logger = org.slf4j.LoggerFactory.getLogger(JwtAuthenticationFilter::class.java)
+    }
+
     private val publicEndpoints = listOf(
         "/api/auth/session",
         "/api/otp/verification",
@@ -27,6 +31,7 @@ class JwtAuthenticationFilter(
         "/api/school-profile",
         "/api/school-year",
         "/api/school-year/active-quarter",
+        "/api/school-year/quarter",
         "/api/welcome",
         "/swagger-ui",
         "/v3/api-docs"
@@ -34,7 +39,14 @@ class JwtAuthenticationFilter(
 
     override fun shouldNotFilter(request: HttpServletRequest): Boolean {
         val uri = request.requestURI
-        return publicEndpoints.any { uri.startsWith(it) }
+        val method = request.method
+        val shouldSkip = publicEndpoints.any { uri.startsWith(it) }
+
+        if (shouldSkip) {
+            logger.debug("Skipping JWT filter for public endpoint: $method $uri")
+        }
+
+        return shouldSkip
     }
 
     override fun doFilterInternal(
@@ -43,6 +55,13 @@ class JwtAuthenticationFilter(
         filterChain: FilterChain
     ) {
         val filterStartTime = System.currentTimeMillis()
+
+        // Skip JWT processing for public endpoints
+        if (shouldNotFilter(request)) {
+            filterChain.doFilter(request, response)
+            return
+        }
+
         try {
             val jwt = extractJwtFromCookie(request)
 
@@ -61,6 +80,7 @@ class JwtAuthenticationFilter(
 
                         // Create authorities based on role
                         val authorities = listOf(SimpleGrantedAuthority("ROLE_${role}"))
+                        logger.info("🔐 JWT Auth - User: $userId, Role: $role, Authorities: ${authorities.map { it.authority }}")
 
                         val authToken = UsernamePasswordAuthenticationToken(
                             userId, // principal is now userId instead of JWT

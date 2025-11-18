@@ -115,22 +115,15 @@ class SettingsService {
         if (error.message.includes('401')) {
           throw new Error('Unauthorized: Please log in again');
         } else if (error.message.includes('403')) {
-          throw new Error('Forbidden: You do not have permission to access security settings');
+          throw new Error('Access Denied: Security settings are restricted to administrators only');
         } else if (error.message.includes('500')) {
           throw new Error('Server error: Please try again later');
         }
       }
 
-      // For now, return default settings if there's an error
-      console.warn('Returning default security settings due to error');
-      return {
-        passwordMinLength: 8,
-        requireNumbers: true,
-        requireSpecialChars: true,
-        passwordExpirationDays: 90,
-        twoFactorEnabled: false,
-        twoFactorRequiredForAdmins: true
-      };
+      // Re-throw the error instead of returning default settings
+      // This prevents silent failures and ensures proper error handling
+      throw error;
     }
   }
 
@@ -286,8 +279,43 @@ class SettingsService {
   }
 
   async createQuarter(quarter: Omit<SchoolYearQuarter, 'id'>): Promise<SchoolYearQuarter> {
-    const { data } = await apiClient.post<SchoolYearQuarter>('/api/school-year/quarter', quarter);
-    return data;
+    console.log('Creating quarter with data:', quarter);
+    try {
+      const { data } = await apiClient.post<{ success: boolean; data: SchoolYearQuarter; message?: string; error?: string }>(
+        '/api/school-year/quarter',
+        quarter
+      );
+
+      if (!data.success) {
+        throw new Error(data.error || data.message || 'Failed to create quarter');
+      }
+
+      return data.data;
+    } catch (error: any) {
+      console.error('Quarter creation failed:', error);
+
+      // Provide specific error messages for different failure types
+      if (error.status === 400) {
+        // Validation error - extract specific validation message
+        const errorMessage = error.response?.data?.message ||
+                            error.response?.data?.error ||
+                            'Validation failed. Please check your input data.';
+        throw new Error(errorMessage);
+      } else if (error.status === 401) {
+        throw new Error('Authentication failed. Please log in again.');
+      } else if (error.status === 403) {
+        throw new Error('Access denied. You need administrator privileges to create quarters.');
+      } else if (error.status === 500) {
+        throw new Error('Server error. Please try again later.');
+      }
+
+      // Extract meaningful error message from backend response
+      const errorMessage = error.response?.data?.message ||
+                          error.response?.data?.error ||
+                          error.message ||
+                          'Failed to create quarter';
+      throw new Error(errorMessage);
+    }
   }
 
   async activateQuarter(id: number): Promise<SchoolYearQuarter> {

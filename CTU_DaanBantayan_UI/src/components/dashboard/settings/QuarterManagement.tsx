@@ -24,7 +24,7 @@ import {
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { settingsService } from "@/services/settings.service";
-import { SchoolYearQuarter } from "@/types/settings";
+import { SchoolYearQuarter, SchoolYear } from "@/types/settings";
 import { Loader2, AlertCircle, CheckCircle, Edit, Plus, Calendar } from "lucide-react";
 
 interface QuarterManagementProps {
@@ -33,6 +33,7 @@ interface QuarterManagementProps {
 
 export function QuarterManagement({ schoolYearId }: QuarterManagementProps) {
   const [quarters, setQuarters] = useState<SchoolYearQuarter[]>([]);
+  const [schoolYear, setSchoolYear] = useState<SchoolYear | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -44,8 +45,34 @@ export function QuarterManagement({ schoolYearId }: QuarterManagementProps) {
   const [selectedMonths, setSelectedMonths] = useState<number[]>([]);
 
   useEffect(() => {
-    fetchQuarters();
+    fetchSchoolYearAndQuarters();
   }, [schoolYearId]);
+
+  const fetchSchoolYearAndQuarters = async () => {
+    try {
+      setLoading(true);
+      setError(null);
+
+      // Fetch school year data
+      const schoolYears = await settingsService.getSchoolYears();
+      const currentSchoolYear = schoolYears.find(sy => sy.id === schoolYearId);
+
+      if (!currentSchoolYear) {
+        throw new Error('School year not found');
+      }
+
+      setSchoolYear(currentSchoolYear);
+
+      // Fetch quarters for this school year
+      const quartersData = await settingsService.getQuartersBySchoolYear(schoolYearId);
+      setQuarters(quartersData);
+    } catch (err) {
+      console.error("Failed to fetch school year and quarters:", err);
+      setError(err instanceof Error ? err.message : "Failed to load data");
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const fetchQuarters = async () => {
     try {
@@ -61,7 +88,9 @@ export function QuarterManagement({ schoolYearId }: QuarterManagementProps) {
     }
   };
 
-  const handleCreateQuarter = async (formData: FormData) => {
+  const handleCreateQuarter = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const formData = new FormData(e.currentTarget);
     setIsCreating(true);
     setError(null);
     setSuccessMessage(null);
@@ -75,8 +104,26 @@ export function QuarterManagement({ schoolYearId }: QuarterManagementProps) {
         throw new Error("All fields are required");
       }
 
+      // Validate dates
+      const start = new Date(startDate);
+      const end = new Date(endDate);
+      if (end <= start) {
+        throw new Error("End date must be after start date");
+      }
+
+      if (!schoolYear) {
+        throw new Error("School year data not available");
+      }
+
       const newQuarter = {
-        schoolYear: { id: schoolYearId } as any, // Temporary fix for type mismatch
+        schoolYear: {
+          id: schoolYear.id,
+          startDate: schoolYear.startDate,
+          endDate: schoolYear.endDate,
+          termType: schoolYear.termType,
+          isActive: schoolYear.isActive,
+          isArchived: schoolYear.isArchived
+        },
         quarter: quarter as 'Q1' | 'Q2' | 'Q3' | 'Q4',
         startDate,
         endDate,
@@ -216,7 +263,7 @@ export function QuarterManagement({ schoolYearId }: QuarterManagementProps) {
             <DialogHeader>
               <DialogTitle>Create New Quarter</DialogTitle>
             </DialogHeader>
-            <form action={handleCreateQuarter} className="space-y-4">
+            <form onSubmit={handleCreateQuarter} className="space-y-4">
               <div>
                 <Label htmlFor="quarter">Quarter</Label>
                 <select

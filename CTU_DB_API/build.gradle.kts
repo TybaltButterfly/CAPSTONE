@@ -28,6 +28,7 @@ dependencies {
 	implementation("org.springframework.boot:spring-boot-starter-web")
 	implementation("org.springframework.boot:spring-boot-starter-websocket")
 	implementation("com.fasterxml.jackson.module:jackson-module-kotlin")
+	implementation("com.fasterxml.jackson.datatype:jackson-datatype-hibernate6:2.19.2")
 	implementation("com.github.ben-manes.caffeine:caffeine:3.1.8")
 	implementation("org.springframework.boot:spring-boot-starter-cache")
 	implementation("org.flywaydb:flyway-core")
@@ -51,8 +52,9 @@ dependencies {
 tasks.bootRun {
     jvmArgs = listOf(
         "-Dspring.profiles.active=dev",
-        "-Xms256m",
-        "-Xmx512m",
+        "-Xms512m",                // initial heap
+        "-Xmx1g",                  // max heap
+        "-XX:MaxMetaspaceSize=256m", // reduce metaspace
         "-XX:+UseG1GC",
         "-XX:MaxGCPauseMillis=100",
         "-XX:+UseStringDeduplication"

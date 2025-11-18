@@ -1,5 +1,7 @@
 package com.kapston.CTU_DB_API.model
 
+import com.fasterxml.jackson.annotation.JsonIgnore
+import com.kapston.CTU_DB_API.domain.Enums.Quarter
 import jakarta.persistence.*
 import jakarta.validation.constraints.*
 import java.time.LocalDate
@@ -91,6 +93,7 @@ data class SchoolProfile(
     @Column(nullable = true)
     val logoUrl: String?,
 
+    @JsonIgnore
     @ElementCollection
     @CollectionTable(name = "theme_colors")
     val themeColors: Map<String, String> = mapOf(),
@@ -215,6 +218,7 @@ data class SchoolYearQuarter(
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "school_year_id", nullable = false)
+    @JsonIgnore
     val schoolYear: SchoolYear,
 
     @Enumerated(EnumType.STRING)
@@ -258,11 +262,11 @@ data class SchoolYearQuarter(
     fun isCustomMonthsValid(): Boolean {
         return customMonths.isEmpty() || customMonths.all { it in 1..12 }
     }
+
+    fun toDto() = SchoolYearQuarterDto(id, quarter, startDate, endDate, status, customMonths, createdAt, updatedAt)
 }
 
-enum class Quarter {
-    Q1, Q2, Q3, Q4
-}
+
 
 enum class NotificationType {
     SMS, EMAIL
