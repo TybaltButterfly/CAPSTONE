@@ -21,3 +21,4 @@ data class LoginRequest @JsonCreator constructor(
         password = password
     )
 }
+

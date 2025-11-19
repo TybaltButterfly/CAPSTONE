@@ -3,7 +3,10 @@ package com.kapston.CTU_DB_API.config
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.datatype.hibernate6.Hibernate6Module
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule
+<<<<<<< HEAD
 import com.fasterxml.jackson.module.kotlin.KotlinModule
+=======
+>>>>>>> 7e1e08e7c1781a085f0c14e522845a9ed2927baa
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter

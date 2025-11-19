@@ -1,5 +1,6 @@
 package com.kapston.CTU_DB_API.domain.entity
 
+import com.fasterxml.jackson.annotation.JsonFormat
 import jakarta.persistence.*
 import java.time.LocalDateTime
 
@@ -30,5 +31,6 @@ data class SchoolProfileEntity(
     var themeColors: Map<String, String> = mapOf(),
 
     @Column(name = "updated_at")
+    @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss")
     var updatedAt: LocalDateTime = LocalDateTime.now()
 )
