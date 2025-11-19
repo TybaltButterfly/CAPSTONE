@@ -9,6 +9,8 @@ import org.springframework.http.converter.HttpMessageNotReadableException
 import org.springframework.security.access.AccessDeniedException
 import org.springframework.security.authentication.BadCredentialsException
 import org.springframework.stereotype.Component
+import org.springframework.validation.FieldError
+import org.springframework.web.bind.MethodArgumentNotValidException
 import org.springframework.web.bind.annotation.ControllerAdvice
 import org.springframework.web.bind.annotation.ExceptionHandler
 
@@ -144,6 +146,22 @@ class GlobalExceptionHandler {
         logger.warn("Malformed request body: ${ex.message}", ex)
         val message = ex.cause?.message ?: ex.message ?: "Malformed request body"
         val response = GlobalExceptionModel(message)
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response)
+    }
+
+    @ExceptionHandler(MethodArgumentNotValidException::class)
+    fun handleMethodArgumentNotValid(ex: MethodArgumentNotValidException): ResponseEntity<GlobalExceptionModel> {
+        logger.warn("Validation failed: ${ex.message}", ex)
+
+        val errors = ex.bindingResult.allErrors
+        val errorMessage = if (errors.isNotEmpty()) {
+            val fieldError = errors[0] as? FieldError
+            fieldError?.defaultMessage ?: "Validation failed"
+        } else {
+            "Validation failed"
+        }
+
+        val response = GlobalExceptionModel(errorMessage)
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response)
     }
 
