@@ -38,7 +38,7 @@ class UserServiceImpl(
     private val otpService: OtpService,
     private val mailSender: JavaMailSender,
     private val entityManager: EntityManager,
-    private val profileService: ProfileService,
+    private val profileService: ProfileService
     ): UserService {
 
     private val logger = LoggerFactory.getLogger(UserServiceImpl::class.java)
@@ -62,24 +62,55 @@ class UserServiceImpl(
             throw RuntimeException("Failed to create user account. Please try again later.")
         }
     }
+    @Transactional
     override fun authenticate(user: LoginRequest): LoginResponse {
+        var authUser: UserEntity? = null
         try {
-            logger.info("Authenticating user with email: ${user.email}")
+            logger.info("🔐 Starting authentication for user: ${user.email}")
 
-            // Check database connectivity first
+            // Check database connectivity first with detailed logging
             try {
-                userRepo.count()
-                logger.debug("Database connection verified")
+                val startTime = System.currentTimeMillis()
+                val count = userRepo.count()
+                val duration = System.currentTimeMillis() - startTime
+                logger.debug("✅ Database connection verified - User count: $count (took ${duration}ms)")
             } catch (dbException: Exception) {
-                logger.error("Database connectivity error: ${dbException.message}", dbException)
+    logger.error("❌ Database connectivity error: ${dbException.javaClass.simpleName} - ${dbException.message}", dbException)
+    logger.error("❌ Database connection details - URL: ${getDatabaseUrl()}, Error cause: ${dbException.cause?.message ?: "Unknown"}")
+    // Check if it's a connection pool issue
+                if (dbException.message?.contains("connection", ignoreCase = true) == true ||
+                    dbException.message?.contains("pool", ignoreCase = true) == true) {
+                    logger.error("❌ Likely connection pool exhaustion or network issue")
+                }
+
                 throw RuntimeException("Database connection failed. Please contact administrator.")
             }
 
-            // Find user by email
-            val authUser = try {
-                userRepo.findByEmail(user.email)
+            // Find user by email with enhanced error logging
+            authUser = try {
+                val startTime = System.currentTimeMillis()
+                val foundUser = userRepo.findByEmail(user.email)
+                val duration = System.currentTimeMillis() - startTime
+                logger.debug("🔍 User lookup completed in ${duration}ms")
+                foundUser
             } catch (dbException: Exception) {
-                logger.error("Database query error while finding user: ${dbException.message}", dbException)
+                logger.error("❌ Database query error while finding user by email '${user.email}': ${dbException.javaClass.simpleName} - ${dbException.message}", dbException)
+
+                // Log specific SQL error details if available
+                if (dbException.message?.contains("SQL", ignoreCase = true) == true) {
+                    logger.error("❌ SQL Error details: ${dbException.message}")
+                }
+
+                // Check for common database issues
+                when {
+                    dbException.message?.contains("timeout", ignoreCase = true) == true ->
+                        logger.error("❌ Query timeout - database may be overloaded")
+                    dbException.message?.contains("connection", ignoreCase = true) == true ->
+                        logger.error("❌ Connection error during query execution")
+                    else ->
+                        logger.error("❌ Unexpected database error during user lookup")
+                }
+
                 throw RuntimeException("Database error occurred. Please try again later.")
             }
 
@@ -253,7 +284,7 @@ class UserServiceImpl(
             // Check if this profile is assigned as adviser to any sections
             val countQuery = entityManager.createQuery("SELECT COUNT(s) FROM SectionEntity s WHERE s.adviser.id = :profileId")
             countQuery.setParameter("profileId", profile.id)
-            val count = countQuery.singleResult as Long
+            val count = (countQuery.singleResult as? Number)?.toLong() ?: 0L
             if (count > 0) {
                 logger.warn("User is assigned as adviser to $count section(s). Clearing adviser assignments before deletion.")
                 // Clear adviser assignments from sections
@@ -493,5 +524,15 @@ class UserServiceImpl(
 
     override fun getUserWithEnrollments(id: UUID): UserEntity? {
         return userRepo.findByIdWithEnrollments(id)
+    }
+
+    // Helper method to get database URL for logging (without exposing sensitive info)
+    private fun getDatabaseUrl(): String {
+        return try {
+            // This is a simplified approach - in production, you'd inject DataSource and get URL safely
+            "postgresql://localhost:5432/ctu_db"
+        } catch (e: Exception) {
+            "unknown"
+        }
     }
 }

@@ -8,6 +8,7 @@ import com.kapston.CTU_DB_API.utility.JwtUtils
 import com.kapston.CTU_DB_API.utility.CookieUtils
 import jakarta.servlet.http.HttpServletResponse
 import jakarta.validation.Valid
+import org.slf4j.LoggerFactory
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.CookieValue
@@ -30,18 +31,31 @@ class AuthController(
     private val authenticationService: AuthenticationService,
     private val jwtUtils: JwtUtils,
 ) {
+    private val logger = LoggerFactory.getLogger(AuthController::class.java)
     @PostMapping("/session")
     fun login(@Valid @RequestBody user: LoginRequest, response: HttpServletResponse): ResponseEntity<LoginResponse> {
-        val userResponse = userService.authenticate(user)
+        try {
+            logger.info("🔐 Login attempt for email: ${user.email}")
 
-        val accessToken = userResponse.authorization?.hashedAccessToken ?: throw RuntimeException("Authorization tokens are null")
+            val userResponse = userService.authenticate(user)
 
-        val cookie = cookieUtils.createJwtCookie(accessToken)
-        response.addCookie(cookie)
+            val accessToken = userResponse.authorization?.hashedAccessToken ?: throw RuntimeException("Authorization tokens are null")
 
-        authenticationService.saveTokens(userResponse.authorization?.toEntity() ?: throw RuntimeException("Authorization tokens are null"))
+            val cookie = cookieUtils.createJwtCookie(accessToken)
+            response.addCookie(cookie)
 
-        return ResponseEntity.status(HttpStatus.OK).body(userResponse)
+            authenticationService.saveTokens(userResponse.authorization?.toEntity() ?: throw RuntimeException("Authorization tokens are null"))
+
+            logger.info("✅ Login successful for user: ${user.email}")
+            return ResponseEntity.status(HttpStatus.OK).body(userResponse)
+
+        } catch (e: org.springframework.security.authentication.BadCredentialsException) {
+            logger.warn("❌ Invalid credentials for email: ${user.email}")
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(null)
+        } catch (e: Exception) {
+            logger.error("💥 Unexpected error during login for email: ${user.email}: ${e.javaClass.simpleName}: ${e.message}", e)
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(null)
+        }
     }
 
     @PostMapping("/refresh")

@@ -1,7 +1,7 @@
 plugins {
 	kotlin("jvm") version "1.9.25"
 	kotlin("plugin.spring") version "1.9.25"
-	id("org.springframework.boot") version "3.4.1"
+	id("org.springframework.boot") version "3.5.4"
 	id("io.spring.dependency-management") version "1.1.7"
 	kotlin("plugin.jpa") version "1.9.25"
 	id("org.flywaydb.flyway") version "10.20.1"
@@ -31,8 +31,8 @@ dependencies {
 	implementation("com.fasterxml.jackson.datatype:jackson-datatype-hibernate6:2.19.2")
 	implementation("com.github.ben-manes.caffeine:caffeine:3.1.8")
 	implementation("org.springframework.boot:spring-boot-starter-cache")
-	implementation("org.flywaydb:flyway-core")
-	implementation("org.flywaydb:flyway-database-postgresql")
+	implementation("org.flywaydb:flyway-core:10.20.1")
+	implementation("org.flywaydb:flyway-database-postgresql:10.20.1")
 	implementation("org.postgresql:postgresql:42.7.3")
 	implementation("org.jetbrains.kotlin:kotlin-reflect")
 	implementation("io.github.cdimascio:dotenv-kotlin:6.4.1")
@@ -65,6 +65,12 @@ kotlin {
 	compilerOptions {
 		freeCompilerArgs.addAll("-Xjsr305=strict")
 	}
+}
+
+flyway {
+	url = "jdbc:postgresql://localhost:5432/ctu_db"
+	user = "Hp"
+	password = "password"
 }
 
 allOpen {

@@ -2,6 +2,8 @@ package com.kapston.CTU_DB_API.config
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.datatype.hibernate6.Hibernate6Module
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule
+import com.fasterxml.jackson.module.kotlin.KotlinModule
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter
@@ -16,6 +18,8 @@ class JacksonConfig {
         hibernate6Module.configure(Hibernate6Module.Feature.FORCE_LAZY_LOADING, false)
         hibernate6Module.configure(Hibernate6Module.Feature.USE_TRANSIENT_ANNOTATION, false)
         mapper.registerModule(hibernate6Module)
+        mapper.registerModule(KotlinModule.Builder().build())
+        mapper.registerModule(JavaTimeModule()) // Add JavaTimeModule for LocalDateTime serialization
         return MappingJackson2HttpMessageConverter(mapper)
     }
 }
