@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import {
@@ -81,7 +80,6 @@ export function LoginForm({
       await login({
         email: formData.email,
         password: formData.password,
-        rememberMe: formData.rememberMe,
       });
     } catch (error) {
       console.error("Login failed:", error);

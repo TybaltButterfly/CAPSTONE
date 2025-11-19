@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -24,7 +24,8 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useSettings } from "@/contexts/settings.context";
 import { settingsService } from "@/services/settings.service";
 import { SchoolYear } from "@/types/settings";
-import { Loader2, AlertCircle } from "lucide-react";
+import { QuarterManagement } from "./QuarterManagement";
+import { Loader2, AlertCircle, CheckCircle, Calendar } from "lucide-react";
 
 export function SchoolYearSetup() {
   const { schoolYear: activeYear, schoolYears, loading, error, refreshSettings } = useSettings();
@@ -36,6 +37,7 @@ export function SchoolYearSetup() {
   const [isDeleting, setIsDeleting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [operationError, setOperationError] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   const validateForm = (formData: FormData): string | null => {
     const startDate = formData.get("startDate") as string;
@@ -70,6 +72,8 @@ export function SchoolYearSetup() {
     }
 
     setFormError(null);
+    setOperationError(null);
+    setSuccessMessage(null);
     setIsCreating(true);
     try {
       const newYear = {
@@ -81,9 +85,12 @@ export function SchoolYearSetup() {
       };
       await settingsService.createSchoolYear(newYear);
       await refreshSettings();
+      setSuccessMessage("School year created successfully!");
+      // Clear success message after 3 seconds
+      setTimeout(() => setSuccessMessage(null), 3000);
     } catch (err) {
       console.error("Failed to create school year:", err);
-      setOperationError("Failed to create school year. Please try again.");
+      setOperationError(err instanceof Error ? err.message : "Failed to create school year. Please try again.");
     } finally {
       setIsCreating(false);
     }
@@ -119,8 +126,18 @@ export function SchoolYearSetup() {
     }
   };
 
+
+
   return (
     <div className="space-y-6">
+      {/* Success Display */}
+      {successMessage && (
+        <Alert>
+          <CheckCircle className="h-4 w-4" />
+          <AlertDescription>{successMessage}</AlertDescription>
+        </Alert>
+      )}
+
       {/* Error Display */}
       {operationError && (
         <Alert variant="destructive">
@@ -221,20 +238,61 @@ export function SchoolYearSetup() {
                   <TableCell>
                     <div className="flex gap-2">
                       {!year.isArchived && !year.isActive && (
-                        <Button
-                          variant="outline"
-                          onClick={async () => {
-                            try {
-                              await settingsService.activateSchoolYear(year.id);
-                              await refreshSettings();
-                            } catch (err) {
-                              console.error("Failed to activate school year:", err);
-                              setOperationError("Failed to activate school year. Please try again.");
-                            }
-                          }}
-                        >
-                          Set Active
-                        </Button>
+                        <Dialog>
+                          <DialogTrigger asChild>
+                            <Button variant="outline">
+                              Set Active
+                            </Button>
+                          </DialogTrigger>
+                          <DialogContent>
+                            <DialogHeader>
+                              <DialogTitle>Activate School Year</DialogTitle>
+                            </DialogHeader>
+                            <p>
+                              Are you sure you want to activate the school year{" "}
+                              {new Date(year.startDate).getFullYear()} - {new Date(year.endDate).getFullYear()}?
+                              This will deactivate the current active school year and any active quarters.
+                            </p>
+                            <div className="flex justify-end gap-3">
+                              <DialogTrigger asChild>
+                                <Button variant="outline">Cancel</Button>
+                              </DialogTrigger>
+                              <Button
+                                onClick={async () => {
+                                  try {
+                                    await settingsService.activateSchoolYear(year.id);
+                                    await refreshSettings();
+                                  } catch (err) {
+                                    console.error("Failed to activate school year:", err);
+                                    setOperationError(
+                                      err instanceof Error
+                                        ? err.message
+                                        : "Failed to activate school year. Please try again."
+                                    );
+                                  }
+                                }}
+                              >
+                                Confirm Activation
+                              </Button>
+                            </div>
+                          </DialogContent>
+                        </Dialog>
+                      )}
+                      {!year.isArchived && year.isActive && (
+                        <Dialog>
+                          <DialogTrigger asChild>
+                            <Button variant="outline" size="sm">
+                              <Calendar className="h-4 w-4 mr-1" />
+                              Manage Quarters
+                            </Button>
+                          </DialogTrigger>
+                          <DialogContent className="max-w-4xl max-h-[80vh] overflow-y-auto">
+                            <DialogHeader>
+                              <DialogTitle>Manage Quarters for {new Date(year.startDate).getFullYear()} - {new Date(year.endDate).getFullYear()}</DialogTitle>
+                            </DialogHeader>
+                            <QuarterManagement schoolYearId={year.id} />
+                          </DialogContent>
+                        </Dialog>
                       )}
                       <Button
                         variant="outline"
@@ -331,6 +389,8 @@ export function SchoolYearSetup() {
           </div>
         </DialogContent>
       </Dialog>
+
+
     </div>
   );
 }

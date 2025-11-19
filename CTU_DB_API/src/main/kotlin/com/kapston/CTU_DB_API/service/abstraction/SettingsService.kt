@@ -1,5 +1,6 @@
 package com.kapston.CTU_DB_API.service.abstraction
 
+import com.kapston.CTU_DB_API.domain.entity.SchoolProfileEntity
 import com.kapston.CTU_DB_API.model.*
 
 interface SettingsService {
@@ -11,9 +12,19 @@ interface SettingsService {
     fun archiveSchoolYear(id: Long): SchoolYear
     fun deleteSchoolYear(id: Long)
 
+    // School Year Quarter Management
+    fun getActiveQuarter(): SchoolYearQuarter?
+    fun getQuartersBySchoolYear(schoolYearId: Long): List<SchoolYearQuarterDto>
+    fun createQuarter(quarter: SchoolYearQuarter): SchoolYearQuarter
+    fun activateQuarter(id: Long): SchoolYearQuarter
+    fun closeQuarter(id: Long): SchoolYearQuarter
+    fun updateQuarterStatus(id: Long, status: QuarterStatus): SchoolYearQuarter
+    fun updateQuarterMonths(id: Long, customMonths: Set<Int>): SchoolYearQuarter
+    fun getCurrentQuarterMonths(): Set<Int>?
+
     // School Profile Management
-    fun getSchoolProfile(): SchoolProfile
-    fun updateSchoolProfile(profile: SchoolProfile): SchoolProfile
+    fun getSchoolProfile(): SchoolProfileEntity
+    fun updateSchoolProfile(profile: SchoolProfileEntity): SchoolProfileEntity
     fun deleteSchoolProfile(id: Long)
 
     // Security Settings

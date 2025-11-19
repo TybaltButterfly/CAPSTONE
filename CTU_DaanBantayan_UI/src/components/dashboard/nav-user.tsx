@@ -41,6 +41,7 @@ import { profilesService } from "@/services/profiles.service";
 import { Gender } from "@/types/api";
 import { Role } from "@/types/auth";
 import { toast } from "sonner";
+import { AxiosError } from "axios";
 
 export function NavUser({
   user,
@@ -349,11 +350,15 @@ const validateForm = useCallback(() => {
       console.error("Failed to save profile:", error);
       let errorMessage = "Failed to save profile. Please try again.";
 
-      // Try to extract error message from API response
-      if ((error as any)?.response?.data?.message) {
-        errorMessage = (error as any).response.data.message;
-      } else if ((error as any)?.response?.data && typeof (error as any).response.data === 'string') {
-        errorMessage = (error as any).response.data;
+      // Handle AxiosError specifically
+      if (error instanceof AxiosError) {
+        if (error.response?.data?.message) {
+          errorMessage = error.response.data.message;
+        } else if (error.response?.data && typeof error.response.data === 'string') {
+          errorMessage = error.response.data;
+        } else if (error.message) {
+          errorMessage = error.message;
+        }
       } else if (error instanceof Error) {
         errorMessage = error.message;
       }
@@ -627,9 +632,11 @@ const validateForm = useCallback(() => {
                       <select
                         id="gender-header"
                         value={profileFormData.gender}
-                        onChange={(e) =>
+                        onChange={(e: React.ChangeEvent<HTMLSelectElement>) =>
                           handleInputChange("gender", e.target.value)
                         }
+                        aria-label="Gender"
+                        title="Gender"
                         className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50">
                         <option value={Gender.MALE}>Male</option>
                         <option value={Gender.FEMALE}>Female</option>
@@ -907,9 +914,11 @@ const validateForm = useCallback(() => {
                         <select
                           id="gender"
                           value={profileFormData.gender}
-                          onChange={(e) =>
-                            handleInputChange("gender", e.target.value)
-                          }
+                        onChange={(e: React.ChangeEvent<HTMLSelectElement>) =>
+                          handleInputChange("gender", e.target.value)
+                        }
+                          aria-label="Gender"
+                          title="Gender"
                           className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50">
                           <option value={Gender.MALE}>Male</option>
                           <option value={Gender.FEMALE}>Female</option>

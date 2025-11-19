@@ -666,7 +666,7 @@ export default function ProfileCompletionModal({
                         Parent/Guardian Information
                       </Label>
                       <p className="text-sm text-muted-foreground mb-3">
-                        Please provide your parent or guardian's contact information for emergency purposes.
+                        Please provide your parent or guardian&apos;s contact information for emergency purposes.
                       </p>
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">

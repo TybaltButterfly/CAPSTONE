@@ -106,12 +106,49 @@ interface ReportsRepository : JpaRepository<GradeEntity, UUID> {
                STRING_AGG(DISTINCT s.subject.name, ', ') as subjects,
                STRING_AGG(DISTINCT s.section.name, ', ') as sections
         FROM ScheduleEntity s
+        INNER JOIN SchoolYearQuarter q ON q.schoolYear.id = (
+            SELECT sy.id FROM SchoolYear sy WHERE sy.isActive = true
+        )
         WHERE (:teacherId IS NULL OR s.teacher.id = :teacherId)
+        AND q.quarter = :quarter
+        AND s.startTime >= q.startDate
+        AND s.endTime <= q.endDate
+        AND (:customMonths IS NULL OR
+             MONTH(s.startTime) IN :customMonths OR
+             MONTH(s.endTime) IN :customMonths)
         GROUP BY s.teacher.id, s.teacher.firstName, s.teacher.lastName
         ORDER BY teacherName
     """)
     fun getTeacherLoadSummary(
-        @Param("teacherId") teacherId: UUID?
+        @Param("teacherId") teacherId: UUID?,
+        @Param("quarter") quarter: String,
+        @Param("customMonths") customMonths: Set<Int>?
+    ): List<Array<Any>>
+
+    @Query("""
+        SELECT s.teacher.id as teacherId,
+               CONCAT(s.teacher.firstName, ' ', s.teacher.lastName) as teacherName,
+               COUNT(s) as subjectCount,
+               STRING_AGG(DISTINCT s.subject.name, ', ') as subjects,
+               STRING_AGG(DISTINCT s.section.name, ', ') as sections
+        FROM ScheduleEntity s
+        INNER JOIN SchoolYearQuarter q ON q.schoolYear.id = (
+            SELECT sy.id FROM SchoolYear sy WHERE sy.isActive = true
+        )
+        WHERE (:teacherId IS NULL OR s.teacher.id = :teacherId)
+        AND q.quarter = :quarter
+        AND CAST(s.startTime AS LocalDate) >= q.startDate
+        AND CAST(s.endTime AS LocalDate) <= q.endDate
+        AND (:customMonths IS NULL OR
+             MONTH(s.startTime) IN :customMonths OR
+             MONTH(s.endTime) IN :customMonths)
+        GROUP BY s.teacher.id, s.teacher.firstName, s.teacher.lastName
+        ORDER BY teacherName
+    """)
+    fun getTeacherLoadSummaryByQuarter(
+        @Param("teacherId") teacherId: UUID?,
+        @Param("quarter") quarter: String,
+        @Param("customMonths") customMonths: Set<Int>?
     ): List<Array<Any>>
 
     // Usage Statistics (simplified - would need audit logs for full implementation)

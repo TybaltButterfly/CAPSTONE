@@ -4,6 +4,7 @@ import "./globals.css";
 import Footer from "@/components/footer/footer.component";
 import ThemeProviderWrapper from "@/components/theme-provider";
 import { AuthProvider } from "@/contexts/auth.context";
+import { SettingsProvider } from "@/contexts/settings.context";
 import ProfileGuard from "@/components/profile/profile-guard";
 import { Toaster } from "@/components/ui/sonner";
 import "@/intercept-console-error"; // Import to activate console error interception
@@ -35,12 +36,14 @@ export default function RootLayout({
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
         <ThemeProviderWrapper>
           <AuthProvider>
-            <ProfileGuard>
-              {children}
-              <div className="pb-15" />
-              <Footer />
-            </ProfileGuard>
-            <Toaster />
+            <SettingsProvider>
+              <ProfileGuard>
+                {children}
+                <div className="pb-15" />
+                <Footer />
+              </ProfileGuard>
+              <Toaster />
+            </SettingsProvider>
           </AuthProvider>
         </ThemeProviderWrapper>
       </body>

@@ -52,9 +52,6 @@ class ProfileServiceImplementation(
 
             return "Profile saved with ID: ${savedProfile.id}"
         } catch (e: DataAccessException) {
-            // Log the detailed exception for debugging
-            println("❌ Database error while saving profile: ${e.message}")
-            e.printStackTrace()
 
             // Provide more specific error message based on the cause
             val errorMessage = when {

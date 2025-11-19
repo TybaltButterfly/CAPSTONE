@@ -13,11 +13,13 @@ import { ScheduleResponse } from "@/types/api";
 interface SelectClassSubjectComponentProps {
   onScheduleSelect?: (schedule: ScheduleResponse | null) => void;
   selectedSchedule?: ScheduleResponse | null;
+  selectedQuarter?: string;
 }
 
 export default function SelectClassSubjectComponent({
   onScheduleSelect,
-  selectedSchedule
+  selectedSchedule,
+  selectedQuarter
 }: SelectClassSubjectComponentProps) {
   const { user } = useAuth();
   const [schedules, setSchedules] = useState<ScheduleResponse[]>([]);
@@ -29,31 +31,31 @@ export default function SelectClassSubjectComponent({
 
   useEffect(() => {
     fetchTeacherSchedules();
-  }, []);
+  }, [selectedQuarter]);
 
   const fetchTeacherSchedules = async () => {
     try {
       setLoading(true);
       setError(null);
 
-      const allSchedules = await schedulesService.getAllSchedules();
+      if (user?.id) {
+        const teacherSchedules = await schedulesService.getTeacherSchedulesByQuarter(
+          user.id,
+          selectedQuarter
+        );
 
-      // Filter schedules for the current teacher
-      const teacherSchedules = allSchedules.filter(
-        schedule => schedule.teacher.id === user?.profile?.id
-      );
+        // Sort by day and time
+        const sortedSchedules = teacherSchedules.sort((a, b) => {
+          const dayOrder = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+          const dayA = dayOrder.indexOf(a.days);
+          const dayB = dayOrder.indexOf(b.days);
 
-      // Sort by day and time
-      const sortedSchedules = teacherSchedules.sort((a, b) => {
-        const dayOrder = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-        const dayA = dayOrder.indexOf(a.days);
-        const dayB = dayOrder.indexOf(b.days);
+          if (dayA !== dayB) return dayA - dayB;
+          return a.startTime.localeCompare(b.startTime);
+        });
 
-        if (dayA !== dayB) return dayA - dayB;
-        return a.startTime.localeCompare(b.startTime);
-      });
-
-      setSchedules(sortedSchedules);
+        setSchedules(sortedSchedules);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load schedules");
     } finally {
@@ -121,14 +123,14 @@ export default function SelectClassSubjectComponent({
         <BookOpen className="h-12 w-12 mx-auto text-gray-400 mb-4" />
         <h3 className="text-lg font-medium text-gray-900 mb-2">No Schedules Found</h3>
         <p className="text-gray-500">
-          You don't have any assigned classes yet. Please contact your administrator.
+          You don&apos;t have any assigned classes yet. Please contact your administrator.
         </p>
       </div>
     );
   }
 
   return (
-    <div className="flex flex-1 flex-col gap-4 py-4 md:gap-6 md:py-6">
+    <div className="flex flex-1 flex-col gap-4 py-4 md:gap:6 md:py-6">
       <div className="px-4 lg:px-6">
         <div className="flex items-center justify-between">
           <div>

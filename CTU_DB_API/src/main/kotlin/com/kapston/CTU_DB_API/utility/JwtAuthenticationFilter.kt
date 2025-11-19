@@ -19,19 +19,34 @@ class JwtAuthenticationFilter(
     private val jwtUtils: JwtUtils
 ) : OncePerRequestFilter() {
 
+    companion object {
+        private val logger = org.slf4j.LoggerFactory.getLogger(JwtAuthenticationFilter::class.java)
+    }
+
     private val publicEndpoints = listOf(
         "/api/auth/session",
         "/api/otp/verification",
         "/api/otp",
         "/api/users/reset-password",
         "/api/school-profile",
+        "/api/school-year",
+        "/api/school-year/active-quarter",
+        "/api/school-year/quarter",
+        "/api/welcome",
         "/swagger-ui",
         "/v3/api-docs"
     )
 
     override fun shouldNotFilter(request: HttpServletRequest): Boolean {
         val uri = request.requestURI
-        return publicEndpoints.any { uri.startsWith(it) }
+        val method = request.method
+        val shouldSkip = publicEndpoints.any { uri.startsWith(it) }
+
+        if (shouldSkip) {
+            logger.debug("Skipping JWT filter for public endpoint: $method $uri")
+        }
+
+        return shouldSkip
     }
 
     override fun doFilterInternal(
@@ -39,30 +54,46 @@ class JwtAuthenticationFilter(
         response: HttpServletResponse,
         filterChain: FilterChain
     ) {
+        val filterStartTime = System.currentTimeMillis()
+
+        // Skip JWT processing for public endpoints
+        if (shouldNotFilter(request)) {
+            filterChain.doFilter(request, response)
+            return
+        }
+
         try {
             val jwt = extractJwtFromCookie(request)
 
             jwt
                 ?.takeIf { SecurityContextHolder.getContext().authentication == null }
                 ?.let {
-                    authenticationService.validateAccessToken(it)
+                    val tokenValidationStart = System.currentTimeMillis()
+                    val isValid = authenticationService.validateAccessToken(it)
+                    val tokenValidationTime = System.currentTimeMillis() - tokenValidationStart
+                    // Performance logging removed for production
 
-                    // Extract user ID and role from JWT
-                    val userId = jwtUtils.getUserIdFromToken(it)
-                    val role = jwtUtils.getRoleFromToken(it) // We'll need to add this method
+                    if (isValid) {
+                        // Extract user ID and role from JWT
+                        val userId = jwtUtils.getUserIdFromToken(it)
+                        val role = jwtUtils.getRoleFromToken(it)
 
-                    // Create authorities based on role
-                    val authorities = listOf(SimpleGrantedAuthority("ROLE_${role}"))
+                        // Create authorities based on role
+                        val authorities = listOf(SimpleGrantedAuthority("ROLE_${role}"))
+                        logger.info("🔐 JWT Auth - User: $userId, Role: $role, Authorities: ${authorities.map { it.authority }}")
 
-                    val authToken = UsernamePasswordAuthenticationToken(
-                        userId, // principal is now userId instead of JWT
-                        null,
-                        authorities
-                    )
+                        val authToken = UsernamePasswordAuthenticationToken(
+                            userId, // principal is now userId instead of JWT
+                            null,
+                            authorities
+                        )
 
-                    authToken.details = WebAuthenticationDetailsSource().buildDetails(request)
+                        authToken.details = WebAuthenticationDetailsSource().buildDetails(request)
 
-                    SecurityContextHolder.getContext().authentication = authToken
+                        SecurityContextHolder.getContext().authentication = authToken
+
+                        // Performance logging removed for production
+                    }
                 }
         } catch (e: UnauthorizedException) {
             throw e

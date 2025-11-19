@@ -20,6 +20,7 @@ import com.kapston.CTU_DB_API.service.abstraction.UserService
 import com.kapston.CTU_DB_API.utility.HashUtils.verifyPassword
 import com.kapston.CTU_DB_API.utility.JwtUtils
 import jakarta.persistence.EntityManager
+import org.slf4j.LoggerFactory
 import org.springframework.data.domain.PageRequest
 import org.springframework.mail.javamail.JavaMailSender
 import org.springframework.mail.javamail.MimeMessageHelper
@@ -39,36 +40,38 @@ class UserServiceImpl(
     private val entityManager: EntityManager,
     private val profileService: ProfileService,
     ): UserService {
+
+    private val logger = LoggerFactory.getLogger(UserServiceImpl::class.java)
     override fun create(user: RegisterRequest): String {
-        println("🔍 Checking if user exists with email: ${user.email}")
+        logger.info("Checking if user exists with email: ${user.email}")
 
         val userExists = userRepo.existsByEmail(user.email)
 
         if(userExists) {
-            println("❌ User creation failed: Email '${user.email}' already exists")
+            logger.warn("User creation failed: Email '${user.email}' already exists")
             throw UserAlreadyExistsException("User with email '${user.email}' already exists. Please use a different email address.")
         }
 
         try {
-            println("✅ Creating new user with email: ${user.email} and role: ${user.role}")
+            logger.info("Creating new user with email: ${user.email} and role: ${user.role}")
             val savedUser = userRepo.save(user.toEntity())
-            println("✅ User created successfully with ID: ${savedUser.id}")
+            logger.info("User created successfully with ID: ${savedUser.id}")
             return "User created successfully."
         } catch (e: Exception) {
-            println("❌ Failed to save user to database: ${e.message}")
+            logger.error("Failed to save user to database: ${e.message}", e)
             throw RuntimeException("Failed to create user account. Please try again later.")
         }
     }
     override fun authenticate(user: LoginRequest): LoginResponse {
         try {
-            println("🔍 Authenticating user with email: ${user.email}")
+            logger.info("Authenticating user with email: ${user.email}")
 
             // Check database connectivity first
             try {
                 userRepo.count()
-                println("✅ Database connection verified")
+                logger.debug("Database connection verified")
             } catch (dbException: Exception) {
-                println("❌ Database connectivity error: ${dbException.message}")
+                logger.error("Database connectivity error: ${dbException.message}", dbException)
                 throw RuntimeException("Database connection failed. Please contact administrator.")
             }
 
@@ -76,20 +79,20 @@ class UserServiceImpl(
             val authUser = try {
                 userRepo.findByEmail(user.email)
             } catch (dbException: Exception) {
-                println("❌ Database query error while finding user: ${dbException.message}")
+                logger.error("Database query error while finding user: ${dbException.message}", dbException)
                 throw RuntimeException("Database error occurred. Please try again later.")
             }
 
             if (authUser == null) {
-                println("❌ User not found with email: ${user.email}")
+                logger.warn("User not found with email: ${user.email}")
                 throw BadCredentialsException("Invalid credentials.")
             }
 
-            println("✅ User found: ${authUser.email}, role: ${authUser.role}, status: ${authUser.status}")
+            logger.debug("User found: ${authUser.email}, role: ${authUser.role}, status: ${authUser.status}")
 
             // Check if user is active
             if (authUser.status != StatusEnum.ACTIVE) {
-                println("❌ User account is not active. Status: ${authUser.status}")
+                logger.warn("User account is not active. Status: ${authUser.status}")
                 throw BadCredentialsException("Account is inactive. Please contact administrator.")
             }
 
@@ -97,29 +100,29 @@ class UserServiceImpl(
             val isPasswordMatch = try {
                 user.password.verifyPassword(authUser.password)
             } catch (hashException: Exception) {
-                println("❌ Password verification error: ${hashException.message}")
+                logger.error("Password verification error: ${hashException.message}", hashException)
                 throw RuntimeException("Authentication system error. Please try again later.")
             }
 
             if (!isPasswordMatch) {
-                println("❌ Password verification failed for user: ${user.email}")
+                logger.warn("Password verification failed for user: ${user.email}")
                 throw BadCredentialsException("Invalid credentials.")
             }
 
-            println("✅ Password verified successfully")
+            logger.debug("Password verified successfully")
 
             // Generate tokens
             val accessToken = try {
                 jwtUtils.generateAccessToken(authUser.id.toString(), authUser.role.name)
             } catch (jwtException: Exception) {
-                println("❌ JWT access token generation error: ${jwtException.message}")
+                logger.error("JWT access token generation error: ${jwtException.message}", jwtException)
                 throw RuntimeException("Token generation failed. Please try again later.")
             }
 
             val refreshToken = try {
                 jwtUtils.generateRefreshToken(authUser.id.toString(), authUser.role.name)
             } catch (jwtException: Exception) {
-                println("❌ JWT refresh token generation error: ${jwtException.message}")
+                logger.error("JWT refresh token generation error: ${jwtException.message}", jwtException)
                 throw RuntimeException("Token generation failed. Please try again later.")
             }
 
@@ -130,7 +133,7 @@ class UserServiceImpl(
                 role = authUser.role.name
             )
 
-            println("✅ Authentication successful for user: ${authUser.email} (${authUser.role})")
+            logger.info("Authentication successful for user: ${authUser.email} (${authUser.role})")
 
             return LoginResponse(
                 userResponse = authUser.toResponse(),
@@ -139,21 +142,20 @@ class UserServiceImpl(
             )
         } catch (e: BadCredentialsException) {
             // Re-throw BadCredentialsException to be handled as 400 Bad Request
-            println("🚫 Bad credentials provided for email: ${user.email}")
+            logger.warn("Bad credentials provided for email: ${user.email}")
             throw e
         } catch (e: RuntimeException) {
             // Re-throw our custom RuntimeExceptions with specific messages
             throw e
         } catch (e: Exception) {
-            println("❌ Unexpected authentication error: ${e.javaClass.simpleName}: ${e.message}")
-            e.printStackTrace()
+            logger.error("Unexpected authentication error: ${e.javaClass.simpleName}: ${e.message}", e)
             throw RuntimeException(e.message)
         }
     }
 
     override fun getUserEntity(id: UUID): UserEntity {
-        return userRepo.findByIdWithEnrollments(id)
-            ?: throw UserNotFoundException("No user found.")
+        return userRepo.findById(id)
+            .orElseThrow { UserNotFoundException("No user found.") }
     }
 
     override fun updateStatus(id: UUID): String {
@@ -187,7 +189,7 @@ class UserServiceImpl(
     }
 
     override fun changeEmail(userId: UUID, newEmail: String, otp: String): String {
-        println("📧 Changing email for user: $userId to: $newEmail")
+        logger.info("Changing email for user: $userId to: $newEmail")
 
         // Validate OTP first
         otpService.validateOtp(userId.toString(), otp)
@@ -205,12 +207,12 @@ class UserServiceImpl(
         }
         userRepo.save(updatedUser)
 
-        println("✅ Email changed successfully for user: $userId")
+        logger.info("Email changed successfully for user: $userId")
         return "Email has been changed successfully."
     }
 
     override fun sendPasswordResetLink(email: String): String {
-        println("🔗 Sending password reset link to: $email")
+        logger.info("Sending password reset link to: $email")
 
         val user = userRepo.findByEmail(email)
             ?: throw UserNotFoundException("No user found with email: $email")
@@ -221,25 +223,25 @@ class UserServiceImpl(
         // Send email with reset link
         sendPasswordResetEmail(email, resetToken)
 
-        println("✅ Password reset link sent to: $email")
+        logger.info("Password reset link sent to: $email")
         return "Password reset link has been sent to your email."
     }
 
     override fun resetOtp(userId: UUID): String {
-        println("🔄 Resetting OTP for user: $userId")
+        logger.info("Resetting OTP for user: $userId")
 
         // Clear OTP cache for this user
         // Note: This assumes we can access the cache, but since it's private in OtpService,
         // we'll need to add a method to OtpService to clear OTP for a user
         // For now, we'll just return success as the cache will expire naturally
 
-        println("✅ OTP reset successfully for user: $userId")
+        logger.info("OTP reset successfully for user: $userId")
         return "OTP/2FA has been reset successfully."
     }
 
     @Transactional
     override fun deleteUser(id: UUID): String {
-        println("🗑️ Deleting user with ID: $id")
+        logger.info("Deleting user with ID: $id")
 
         val user = userRepo.findById(id)
             .orElseThrow { UserNotFoundException("User not found with id: $id") }
@@ -247,18 +249,18 @@ class UserServiceImpl(
         // Check if the user's profile is referenced as an adviser in any sections
         val profile = user.profile
         if (profile != null) {
-            println("🔍 Checking if profile ${profile.id} is referenced as adviser in sections")
+            logger.debug("Checking if profile ${profile.id} is referenced as adviser in sections")
             // Check if this profile is assigned as adviser to any sections
             val countQuery = entityManager.createQuery("SELECT COUNT(s) FROM SectionEntity s WHERE s.adviser.id = :profileId")
             countQuery.setParameter("profileId", profile.id)
             val count = countQuery.singleResult as Long
             if (count > 0) {
-                println("⚠️ User is assigned as adviser to $count section(s). Clearing adviser assignments before deletion.")
+                logger.warn("User is assigned as adviser to $count section(s). Clearing adviser assignments before deletion.")
                 // Clear adviser assignments from sections
                 val updateQuery = entityManager.createQuery("UPDATE SectionEntity s SET s.adviser = NULL WHERE s.adviser.id = :profileId")
                 updateQuery.setParameter("profileId", profile.id)
                 val updatedSections = updateQuery.executeUpdate()
-                println("✅ Cleared adviser assignment from $updatedSections section(s)")
+                logger.info("Cleared adviser assignment from $updatedSections section(s)")
             }
         }
 
@@ -272,7 +274,7 @@ class UserServiceImpl(
         // Delete the user (profile will be preserved due to no cascade and orphanRemoval false)
         userRepo.delete(user)
 
-        println("✅ User deleted successfully: $id (profile and records preserved)")
+        logger.info("User deleted successfully: $id (profile and records preserved)")
         return "User deleted successfully. All associated records have been preserved."
     }
 
@@ -284,12 +286,12 @@ class UserServiceImpl(
         page: Int,
         size: Int
     ): Pair<List<UserEntity>, Long> {
-        println("🔍 Searching users with filters - email: $email, role: $role, grade: $grade, section: $section")
+        logger.info("Searching users with filters - email: $email, role: $role, grade: $grade, section: $section")
 
         val roleEnum = try {
             role?.takeIf { it.isNotBlank() }?.let { com.kapston.CTU_DB_API.domain.Enums.Role.valueOf(it.uppercase()) }
         } catch (e: IllegalArgumentException) {
-            println("⚠️ Invalid role value: $role. Ignoring role filter.")
+            logger.warn("Invalid role value: $role. Ignoring role filter.")
             null
         }
 
@@ -301,7 +303,7 @@ class UserServiceImpl(
             else -> userRepo.findAllWithEnrollments()
         }
 
-        println("📊 Found ${users.size} users matching criteria")
+        logger.info("Found ${users.size} users matching criteria")
 
         // Manual pagination
         val fromIndex = (page * size).coerceAtMost(users.size)
@@ -352,13 +354,13 @@ class UserServiceImpl(
         page: Int,
         size: Int
     ): Pair<List<UserEntity>, Long> {
-        println("🔍 Searching users with enrollments - email: $email, role: $role")
+        logger.info("Searching users with enrollments - email: $email, role: $role")
 
         // Convert role string to enum (safe conversion)
         val roleEnum = try {
             role?.takeIf { it.isNotBlank() }?.let { com.kapston.CTU_DB_API.domain.Enums.Role.valueOf(it.uppercase()) }
         } catch (e: IllegalArgumentException) {
-            println("⚠️ Invalid role value: $role. Ignoring role filter.")
+            logger.warn("Invalid role value: $role. Ignoring role filter.")
             null
         }
 
@@ -370,7 +372,7 @@ class UserServiceImpl(
             else -> userRepo.findAllWithEnrollments()
         }
 
-        println("📊 Found ${users.size} users with enrollments matching criteria")
+        logger.info("Found ${users.size} users with enrollments matching criteria")
 
         // Manual pagination
         val fromIndex = (page * size).coerceAtMost(users.size)
@@ -473,7 +475,7 @@ class UserServiceImpl(
                         profile.gradeLevel = sectionEntity.gradeLevel
                     }
                 } else {
-                    println("⚠️ No enrollment found for student: ${user.email}")
+                    logger.warn("No enrollment found for student: ${user.email}")
                 }
             }
 
@@ -483,7 +485,7 @@ class UserServiceImpl(
 
         // Save the user entity
         val savedUser = userRepo.save(user)
-        println("✅ User updated successfully: ${savedUser.id}")
+        logger.info("User updated successfully: ${savedUser.id}")
 
         // Return UserEntity
         return savedUser

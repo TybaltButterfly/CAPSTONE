@@ -51,13 +51,19 @@ class ApiClient {
 
     this.axiosInstance.interceptors.request.use(
       (config) => {
-        console.log("🔍 API Request Debug:", {
-          url: config.url,
-          method: config.method?.toUpperCase(),
-          headers: config.headers,
-          withCredentials: config.withCredentials,
-          data: config.data,
-        });
+        const isAuthEndpoint =
+          config.url?.includes("/auth/") ||
+          config.url?.includes("/profiles/me");
+
+        if (!isAuthEndpoint) {
+          console.log("🔍 API Request Debug:", {
+            url: config.url,
+            method: config.method?.toUpperCase(),
+            headers: config.headers,
+            withCredentials: config.withCredentials,
+            data: config.data,
+          });
+        }
         return config;
       },
       (error) => {
@@ -150,6 +156,8 @@ class ApiClient {
             const dataObj = error.response.data as Record<string, unknown>;
             if (typeof dataObj["message"] === "string") {
               errorMessage = dataObj["message"] as string;
+            } else if (typeof dataObj["error"] === "string") {
+              errorMessage = dataObj["error"] as string;
             }
             errorDetails = dataObj;
           } else {
@@ -174,6 +182,15 @@ class ApiClient {
           });
           errorMessage = error.message;
           errorDetails = { originalError: error.message } as unknown;
+        }
+
+        // Provide specific error messages for authentication failures
+        if (error.response?.status === 401) {
+          errorMessage = "Authentication failed. Please log in again.";
+        } else if (error.response?.status === 403) {
+          errorMessage = "Access denied. You don't have permission to perform this action.";
+        } else if (error.response?.status === 500) {
+          errorMessage = "Server error. Please try again later.";
         }
 
         throw new ApiError(

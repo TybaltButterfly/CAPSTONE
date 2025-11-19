@@ -34,10 +34,11 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useSettings } from "@/contexts/settings.context";
 import { settingsService } from "@/services/settings.service";
 import { SecuritySettings } from "@/types/settings";
-import { Loader2, Plus, Trash2 } from "lucide-react";
+import { Loader2, Plus, Trash2, AlertCircle, CheckCircle } from "lucide-react";
 
 export function SecuritySetup() {
   const { securitySettings, loading, error, refreshSettings } = useSettings();
@@ -56,15 +57,21 @@ export function SecuritySetup() {
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [selectedSettings, setSelectedSettings] = useState<SecuritySettings | null>(null);
+  const [fetchError, setFetchError] = useState<string | null>(null);
+  const [updateError, setUpdateError] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   useEffect(() => {
     const fetchSecuritySettings = async () => {
       try {
+        setFetchError(null);
         const settingsData = await settingsService.getSecuritySettings();
         setCurrentSettings(settingsData);
         // For multiple settings, we would fetch all, but for now we have one
         setSettings([settingsData]);
       } catch (err) {
+        const errorMessage = err instanceof Error ? err.message : 'Failed to fetch security settings';
+        setFetchError(errorMessage);
         console.error("Failed to fetch security settings:", err);
       }
     };
@@ -73,6 +80,8 @@ export function SecuritySetup() {
 
   const handlePasswordPolicyUpdate = async (formData: FormData) => {
     setIsSaving(true);
+    setUpdateError(null);
+    setSuccessMessage(null);
     try {
       const updatedSettings = {
         ...currentSettings,
@@ -84,7 +93,10 @@ export function SecuritySetup() {
       await settingsService.updateSecuritySettings(updatedSettings);
       await refreshSettings();
       setCurrentSettings(updatedSettings);
+      setSuccessMessage("Password policy updated successfully");
     } catch (err) {
+      const errorMessage = err instanceof Error ? err.message : 'Failed to update password policy';
+      setUpdateError(errorMessage);
       console.error("Failed to update security settings:", err);
     } finally {
       setIsSaving(false);
@@ -93,6 +105,8 @@ export function SecuritySetup() {
 
   const handleTwoFactorUpdate = async (enabled: boolean) => {
     setIsSaving(true);
+    setUpdateError(null);
+    setSuccessMessage(null);
     try {
       const updatedSettings = {
         ...currentSettings,
@@ -101,7 +115,10 @@ export function SecuritySetup() {
       await settingsService.updateSecuritySettings(updatedSettings);
       await refreshSettings();
       setCurrentSettings(updatedSettings);
+      setSuccessMessage("Two-factor authentication settings updated successfully");
     } catch (err) {
+      const errorMessage = err instanceof Error ? err.message : 'Failed to update two-factor settings';
+      setUpdateError(errorMessage);
       console.error("Failed to update two-factor settings:", err);
     } finally {
       setIsSaving(false);
@@ -110,6 +127,8 @@ export function SecuritySetup() {
 
   const handleCreateSettings = async (formData: FormData) => {
     setIsCreating(true);
+    setUpdateError(null);
+    setSuccessMessage(null);
     try {
       const newSettings = {
         passwordMinLength: Number(formData.get("minLength")),
@@ -125,7 +144,10 @@ export function SecuritySetup() {
       await refreshSettings();
       setCurrentSettings(newSettings);
       setShowCreateDialog(false);
+      setSuccessMessage("Security settings created successfully");
     } catch (err) {
+      const errorMessage = err instanceof Error ? err.message : 'Failed to create security settings';
+      setUpdateError(errorMessage);
       console.error("Failed to create security settings:", err);
     } finally {
       setIsCreating(false);
@@ -134,6 +156,8 @@ export function SecuritySetup() {
 
   const handleDeleteSettings = async (settings: SecuritySettings) => {
     setIsDeleting(true);
+    setUpdateError(null);
+    setSuccessMessage(null);
     try {
       // Since we only have one settings record, this would reset to defaults
       // In a real scenario, this would delete the specific settings record
@@ -149,7 +173,10 @@ export function SecuritySetup() {
       await refreshSettings();
       setCurrentSettings(defaultSettings);
       setShowDeleteConfirm(false);
+      setSuccessMessage("Security settings reset to defaults successfully");
     } catch (err) {
+      const errorMessage = err instanceof Error ? err.message : 'Failed to reset security settings';
+      setUpdateError(errorMessage);
       console.error("Failed to delete security settings:", err);
     } finally {
       setIsDeleting(false);
@@ -158,6 +185,28 @@ export function SecuritySetup() {
 
   return (
     <div className="space-y-6">
+      {/* Error and Success Messages */}
+      {fetchError && (
+        <Alert variant="destructive">
+          <AlertCircle className="h-4 w-4" />
+          <AlertDescription>{fetchError}</AlertDescription>
+        </Alert>
+      )}
+
+      {updateError && (
+        <Alert variant="destructive">
+          <AlertCircle className="h-4 w-4" />
+          <AlertDescription>{updateError}</AlertDescription>
+        </Alert>
+      )}
+
+      {successMessage && (
+        <Alert>
+          <CheckCircle className="h-4 w-4" />
+          <AlertDescription>{successMessage}</AlertDescription>
+        </Alert>
+      )}
+
       {/* Settings Management */}
       <Card>
         <CardHeader>

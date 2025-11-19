@@ -107,6 +107,19 @@ class ReportsController(
         return ResponseEntity.ok(report)
     }
 
+    @GetMapping("/teacher-load/quarter")
+    fun getTeacherLoadReportByQuarter(
+        @CookieValue("jwt") jwt: String,
+        @RequestParam(required = false) year: Int?,
+        @RequestParam(required = false) quarter: String?,
+        @RequestParam(required = false) teacherId: String?
+    ): ResponseEntity<List<TeacherLoadReportResponse>> {
+        validateUserAccess(jwt)
+        val teacherUUID = teacherId?.let { UUID.fromString(it) }
+        val report = reportsService.getTeacherLoadReportByQuarter(year, quarter, teacherUUID)
+        return ResponseEntity.ok(report)
+    }
+
     // Usage Statistics
     @GetMapping("/system-usage")
     fun getUsageStats(

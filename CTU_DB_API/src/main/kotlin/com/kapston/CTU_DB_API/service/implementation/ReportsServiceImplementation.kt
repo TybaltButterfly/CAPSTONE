@@ -4,6 +4,7 @@ import com.kapston.CTU_DB_API.domain.dto.response.*
 import com.kapston.CTU_DB_API.repository.ReportsRepository
 import com.kapston.CTU_DB_API.repository.ScheduleRepository
 import com.kapston.CTU_DB_API.service.abstraction.ReportsService
+import com.kapston.CTU_DB_API.service.abstraction.SettingsService
 import org.springframework.cache.annotation.Cacheable
 import org.springframework.stereotype.Service
 import java.time.LocalDate
@@ -12,11 +13,14 @@ import java.util.*
 @Service
 class ReportsServiceImplementation(
     private val reportsRepository: ReportsRepository,
-    private val scheduleRepository: ScheduleRepository
+    private val scheduleRepository: ScheduleRepository,
+    private val settingsService: SettingsService
 ) : ReportsService {
 
     @Cacheable("gradeSummary")
     override fun getGradeSummary(year: Int?, quarter: String?, sectionId: UUID?, teacherId: UUID?): List<GradeSummaryResponse> {
+        // Use active school year if no year specified
+        val effectiveYear = year ?: settingsService.getActiveSchoolYear()?.startDate?.year
         // For now, return summary for a specific section and quarter
         // In a full implementation, this would aggregate across multiple sections/teachers
         if (sectionId != null && quarter != null) {
@@ -37,6 +41,8 @@ class ReportsServiceImplementation(
 
     @Cacheable("gradeTrends")
     override fun getGradeTrends(year: Int?, sectionId: UUID?, teacherId: UUID?): List<GradeTrendResponse> {
+        // Use active school year if no year specified
+        val effectiveYear = year ?: settingsService.getActiveSchoolYear()?.startDate?.year
         if (sectionId != null) {
             val rawData = reportsRepository.getGradeTrendsBySection(sectionId)
             return rawData.map { row ->
@@ -53,6 +59,8 @@ class ReportsServiceImplementation(
 
     @Cacheable("attendanceReport")
     override fun getAttendanceReport(year: Int?, quarter: String?, sectionId: UUID?, teacherId: UUID?): List<AttendanceReportResponse> {
+        // Use active school year if no year specified
+        val effectiveYear = year ?: settingsService.getActiveSchoolYear()?.startDate?.year
         if (sectionId != null && quarter != null) {
             val rawData = reportsRepository.getAttendanceBySectionAndQuarter(sectionId, quarter)
             return rawData.map { row ->
@@ -72,6 +80,8 @@ class ReportsServiceImplementation(
 
     @Cacheable("dailyAttendance")
     override fun getDailyAttendanceReport(year: Int?, quarter: String?, sectionId: UUID?): List<DailyAttendanceResponse> {
+        // Use active school year if no year specified
+        val effectiveYear = year ?: settingsService.getActiveSchoolYear()?.startDate?.year
         if (sectionId != null && quarter != null) {
             val rawData = reportsRepository.getDailyAttendanceBySectionAndQuarter(sectionId, quarter)
             return rawData.map { row ->
@@ -106,7 +116,45 @@ class ReportsServiceImplementation(
 
     @Cacheable("teacherLoad")
     override fun getTeacherLoadReport(year: Int?, teacherId: UUID?): List<TeacherLoadReportResponse> {
-        val rawData = reportsRepository.getTeacherLoadSummary(teacherId)
+        // Use active school year if no year specified
+        val effectiveYear = year ?: settingsService.getActiveSchoolYear()?.startDate?.year
+        val effectiveQuarter = settingsService.getActiveQuarter()?.quarter?.name
+
+        if (effectiveQuarter == null) {
+            return emptyList()
+        }
+
+        // Get custom months for the active quarter
+        val activeQuarter = settingsService.getActiveQuarter()
+        val customMonths = activeQuarter?.customMonths?.takeIf { it.isNotEmpty() }
+
+        val rawData = reportsRepository.getTeacherLoadSummary(teacherId, effectiveQuarter, customMonths)
+        return rawData.map { row ->
+            TeacherLoadReportResponse(
+                teacherId = row[0] as String,
+                teacherName = row[1] as String,
+                subjectCount = row[2] as Long,
+                subjects = row[3] as String,
+                sections = row[4] as String
+            )
+        }
+    }
+
+    @Cacheable("teacherLoadByQuarter")
+    override fun getTeacherLoadReportByQuarter(year: Int?, quarter: String?, teacherId: UUID?): List<TeacherLoadReportResponse> {
+        // Use active school year if no year specified
+        val effectiveYear = year ?: settingsService.getActiveSchoolYear()?.startDate?.year
+        val effectiveQuarter = quarter ?: settingsService.getActiveQuarter()?.quarter?.name
+
+        if (effectiveQuarter == null) {
+            return emptyList()
+        }
+
+        // Get custom months for the active quarter
+        val activeQuarter = settingsService.getActiveQuarter()
+        val customMonths = activeQuarter?.customMonths?.takeIf { it.isNotEmpty() }
+
+        val rawData = reportsRepository.getTeacherLoadSummaryByQuarter(teacherId, effectiveQuarter, customMonths)
         return rawData.map { row ->
             TeacherLoadReportResponse(
                 teacherId = row[0] as String,
