@@ -21,5 +21,7 @@ interface QuarterPackageService {
 
     fun updateQuarterPackageStatus(id: UUID, status: String): QuarterPackageResponse
 
+    fun returnQuarterPackage(id: UUID, remarks: String): QuarterPackageResponse
+
     fun deleteQuarterPackage(id: UUID)
 }

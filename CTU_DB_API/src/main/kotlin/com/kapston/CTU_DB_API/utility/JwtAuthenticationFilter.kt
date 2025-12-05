@@ -1,11 +1,12 @@
 package com.kapston.CTU_DB_API.utility
 
-import com.kapston.CTU_DB_API.CustomException.UnauthorizedException
+import com.kapston.CTU_DB_API.domain.Enums.Role
+import com.kapston.CTU_DB_API.domain.dto.response.UserResponse
 import com.kapston.CTU_DB_API.service.abstraction.AuthenticationService
-import com.kapston.CTU_DB_API.utility.JwtUtils
 import jakarta.servlet.FilterChain
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
+import org.slf4j.LoggerFactory
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken
 import org.springframework.security.core.authority.SimpleGrantedAuthority
 import org.springframework.security.core.context.SecurityContextHolder
@@ -20,9 +21,10 @@ class JwtAuthenticationFilter(
 ) : OncePerRequestFilter() {
 
     companion object {
-        private val logger = org.slf4j.LoggerFactory.getLogger(JwtAuthenticationFilter::class.java)
+        private val logger = LoggerFactory.getLogger(JwtAuthenticationFilter::class.java)
     }
 
+    // List of endpoints that don't require authentication
     private val publicEndpoints = listOf(
         "/api/auth/session",
         "/api/otp/verification",
@@ -30,8 +32,6 @@ class JwtAuthenticationFilter(
         "/api/users/reset-password",
         "/api/school-profile",
         "/api/school-year",
-        "/api/school-year/active-quarter",
-        "/api/school-year/quarter",
         "/api/welcome",
         "/swagger-ui",
         "/v3/api-docs"
@@ -39,14 +39,7 @@ class JwtAuthenticationFilter(
 
     override fun shouldNotFilter(request: HttpServletRequest): Boolean {
         val uri = request.requestURI
-        val method = request.method
-        val shouldSkip = publicEndpoints.any { uri.startsWith(it) }
-
-        if (shouldSkip) {
-            logger.debug("Skipping JWT filter for public endpoint: $method $uri")
-        }
-
-        return shouldSkip
+        return publicEndpoints.any { uri.startsWith(it) }
     }
 
     override fun doFilterInternal(
@@ -54,55 +47,78 @@ class JwtAuthenticationFilter(
         response: HttpServletResponse,
         filterChain: FilterChain
     ) {
-        val filterStartTime = System.currentTimeMillis()
+        logger.info("--------- JWT FILTER START ---------")
 
-        // Skip JWT processing for public endpoints
-        if (shouldNotFilter(request)) {
-            filterChain.doFilter(request, response)
+        try {
+            val jwt = extractJwt(request)
+
+            logger.info("Request URI: ${request.requestURI}")
+            logger.info("Authorization header raw: ${request.getHeader("Authorization") ?: "none"}")
+            logger.info("JWT extracted: ${jwt ?: "none"}")
+            logger.info("Auth BEFORE filter: ${SecurityContextHolder.getContext().authentication}")
+
+            if (jwt != null && SecurityContextHolder.getContext().authentication == null) {
+                // JWT validation
+                val valid = authenticationService.validateAccessToken(jwt)
+                logger.info("Token validation result = $valid")
+
+                if (!valid) {
+                    logger.warn("Invalid JWT token – rejecting request")
+                    response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Invalid JWT token")
+                    return
+                }
+
+                val userId = jwtUtils.getUserIdFromToken(jwt)
+                val role = jwtUtils.getRoleFromToken(jwt).uppercase()
+                val authorities = listOf(SimpleGrantedAuthority("ROLE_$role"))
+
+                val authToken = UsernamePasswordAuthenticationToken(userId, null, authorities)
+                authToken.details = WebAuthenticationDetailsSource().buildDetails(request)
+                SecurityContextHolder.getContext().authentication = authToken
+
+                logger.info("Auth AFTER filter: ${SecurityContextHolder.getContext().authentication}")
+
+            } else if (jwt == null && SecurityContextHolder.getContext().authentication == null) {
+                // Fallback: check session for user with ADMIN role
+                val session = request.getSession(false)
+                val sessionUser = session?.getAttribute("user") as? UserResponse
+
+                if (sessionUser != null && sessionUser.role == Role.ADMIN) {
+                    val authorities = listOf(SimpleGrantedAuthority("ROLE_ADMIN"))
+                    val authToken = UsernamePasswordAuthenticationToken(sessionUser.id, null, authorities)
+                    authToken.details = WebAuthenticationDetailsSource().buildDetails(request)
+                    SecurityContextHolder.getContext().authentication = authToken
+                    logger.info("Session fallback authentication successful for ADMIN: ${sessionUser.id}")
+                } else if (sessionUser != null) {
+                    logger.warn("Session user found but is not ADMIN: ${sessionUser.id}")
+                } else {
+                    logger.info("No session user found for fallback authentication")
+                }
+            }
+
+        } catch (e: Exception) {
+            logger.error("❌ JWT FILTER ERROR", e)
+            response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "JWT authentication failed")
             return
         }
 
-        try {
-            val jwt = extractJwtFromCookie(request)
-
-            jwt
-                ?.takeIf { SecurityContextHolder.getContext().authentication == null }
-                ?.let {
-                    val tokenValidationStart = System.currentTimeMillis()
-                    val isValid = authenticationService.validateAccessToken(it)
-                    val tokenValidationTime = System.currentTimeMillis() - tokenValidationStart
-                    // Performance logging removed for production
-
-                    if (isValid) {
-                        // Extract user ID and role from JWT
-                        val userId = jwtUtils.getUserIdFromToken(it)
-                        val role = jwtUtils.getRoleFromToken(it)
-
-                        // Create authorities based on role
-                        val authorities = listOf(SimpleGrantedAuthority("ROLE_${role}"))
-                        logger.info("🔐 JWT Auth - User: $userId, Role: $role, Authorities: ${authorities.map { it.authority }}")
-
-                        val authToken = UsernamePasswordAuthenticationToken(
-                            userId, // principal is now userId instead of JWT
-                            null,
-                            authorities
-                        )
-
-                        authToken.details = WebAuthenticationDetailsSource().buildDetails(request)
-
-                        SecurityContextHolder.getContext().authentication = authToken
-
-                        // Performance logging removed for production
-                    }
-                }
-        } catch (e: UnauthorizedException) {
-            throw e
-        }
-
+        logger.info("--------- JWT FILTER END ---------")
         filterChain.doFilter(request, response)
     }
 
-    private fun extractJwtFromCookie(request: HttpServletRequest): String? {
-        return request.cookies?.find { it.name == "jwt" }?.value
+    private fun extractJwt(request: HttpServletRequest): String? {
+        val header = request.getHeader("Authorization")
+        if (header != null && header.startsWith("Bearer ")) {
+            logger.debug("JWT token extracted from Authorization header")
+            return header.substring(7)
+        }
+
+        val cookies = request.cookies ?: return null
+        cookies.firstOrNull { it.name.equals("jwt", ignoreCase = true) }?.let {
+            logger.debug("JWT token extracted from cookie: ${it.name}")
+            return it.value
+        }
+
+        return null
     }
 }

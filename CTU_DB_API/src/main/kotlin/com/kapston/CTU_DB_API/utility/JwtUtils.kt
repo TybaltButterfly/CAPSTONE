@@ -2,13 +2,13 @@ package com.kapston.CTU_DB_API.utility
 
 import io.jsonwebtoken.Claims
 import io.jsonwebtoken.ExpiredJwtException
+import io.jsonwebtoken.Jwts
 import io.jsonwebtoken.security.Keys
 import org.springframework.beans.factory.annotation.Value
-import java.util.Base64
-import io.jsonwebtoken.Jwts
 import org.springframework.http.HttpStatusCode
 import org.springframework.stereotype.Service
 import org.springframework.web.server.ResponseStatusException
+import java.util.Base64
 import java.util.Date
 
 @Service
@@ -17,10 +17,12 @@ class JwtUtils(
     @Value("\${jwt.access-token.validity-seconds}") private val accessTokenValidityS: Long,
     @Value("\${jwt.refresh-token.validity-seconds}") private val refreshTokenValidityS: Long
 ) {
+
     private val secretKey = Keys.hmacShaKeyFor(Base64.getDecoder().decode(jwtSecret))
     private val accessTokenValidityMs = accessTokenValidityS * 1000L
-    val refreshTokenValidityMs = refreshTokenValidityS * 1000L
+    private val refreshTokenValidityMs = refreshTokenValidityS * 1000L
 
+    // Generic token generator
     private fun generateToken(
         userId: String,
         role: String,
@@ -30,33 +32,31 @@ class JwtUtils(
         val now = Date()
         val expiryDate = Date(now.time + expiry)
         return Jwts.builder()
-            .subject(userId)
-            .claim("role", role)
+            .setSubject(userId)
+            .claim("role", role.uppercase()) // ensure role is uppercase
             .claim("type", type)
-            .issuedAt(now)
-            .expiration(expiryDate)
-            .signWith(secretKey, Jwts.SIG.HS256)
+            .setIssuedAt(now)
+            .setExpiration(expiryDate)
+            .signWith(secretKey)
             .compact()
     }
 
-    fun generateAccessToken(userId: String, role: String): String {
-        return generateToken(userId, role, "access", accessTokenValidityMs)
-    }
+    fun generateAccessToken(userId: String, role: String): String =
+        generateToken(userId, role, "access", accessTokenValidityMs)
 
-    fun generateRefreshToken(userId: String, role: String): String {
-        return generateToken(userId, role, "refresh", refreshTokenValidityMs)
-    }
+    fun generateRefreshToken(userId: String, role: String): String =
+        generateToken(userId, role, "refresh", refreshTokenValidityMs)
 
     fun validateAccessToken(token: String): Boolean {
         val claims = parseAllClaims(token) ?: return false
-        val tokenType = claims["type"] as? String ?: return false
-        return tokenType == "access"
+        val type = claims["type"] as? String ?: return false
+        return type == "access"
     }
 
     fun validateRefreshToken(token: String): Boolean {
         val claims = parseAllClaims(token) ?: return false
-        val tokenType = claims["type"] as? String ?: return false
-        return tokenType == "refresh"
+        val type = claims["type"] as? String ?: return false
+        return type == "refresh"
     }
 
     fun getUserIdFromToken(token: String): String {
@@ -79,9 +79,7 @@ class JwtUtils(
     }
 
     private fun parseAllClaims(token: String): Claims? {
-        val rawToken = if (token.startsWith("Bearer ")) {
-            token.removePrefix("Bearer ")
-        } else token
+        val rawToken = if (token.startsWith("Bearer ")) token.removePrefix("Bearer ") else token
         return try {
             Jwts.parser()
                 .verifyWith(secretKey)

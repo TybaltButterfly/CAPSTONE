@@ -7,13 +7,13 @@ import java.util.UUID
 
 data class CreateStudentRequest(
     val email: String,
-    val password: String,
+    val password: String? = null,
     val firstName: String,
     val lastName: String,
     val middleName: String? = null,
     val gender: String,
     val birthDate: String,
-    val contactNumber: String,
+    val contactNumber: String? = null,
     val address: String,
     val parentName: String? = null,
     val parentContact: String? = null,
@@ -25,17 +25,19 @@ data class CreateStudentRequest(
 
     // Validate contact numbers on creation
     init {
-        require(ContactNumberUtils.isValidContactNumber(contactNumber)) {
-            "Contact number must be in format 09XX XXX XXXX or 09XXXXXXXXX"
+        if (contactNumber != null && contactNumber.isNotBlank()) {
+            require(ContactNumberUtils.standardizeContactNumber(contactNumber) != null) {
+                "Contact number must be a valid Philippine mobile number (e.g., 09123456789, +639123456789, 9123456789)"
+            }
         }
-        if (parentContact != null) {
-            require(ContactNumberUtils.isValidContactNumber(parentContact)) {
-                "Parent contact number must be in format 09XX XXX XXXX or 09XXXXXXXXX"
+        if (parentContact != null && parentContact.isNotBlank()) {
+            require(ContactNumberUtils.standardizeContactNumber(parentContact) != null) {
+                "Parent contact number must be a valid Philippine mobile number (e.g., 09123456789, +639123456789, 9123456789)"
             }
         }
     }
 
     // Standardized contact numbers
-    val standardizedContactNumber: String = ContactNumberUtils.standardizeContactNumber(contactNumber) ?: contactNumber
-    val standardizedParentContact: String? = parentContact?.let { ContactNumberUtils.standardizeContactNumber(it) }
+    val standardizedContactNumber: String? = contactNumber?.takeIf { it.isNotBlank() }?.let { ContactNumberUtils.standardizeContactNumber(it) }
+    val standardizedParentContact: String? = parentContact?.takeIf { it.isNotBlank() }?.let { ContactNumberUtils.standardizeContactNumber(it) }
 }

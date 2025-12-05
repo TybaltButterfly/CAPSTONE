@@ -80,7 +80,17 @@ export function useAuthMethods(
           getRedirectPath(loginResponse.userResponse.role);
 
         console.log("🚀 Redirecting to:", redirectPath);
-        router.push(redirectPath);
+
+        // Additional debug: Verify router is functional and log current pathname before redirect
+        console.debug("Current pathname before redirect:", window.location.pathname);
+
+        // Add try-catch to catch errors during router.push
+        try {
+          await router.push(redirectPath);
+          console.log("Redirect successful");
+        } catch (err) {
+          console.error("Redirect error:", err);
+        }
       } catch (error) {
         const errorMessage =
           error instanceof Error ? error.message : "Login failed";

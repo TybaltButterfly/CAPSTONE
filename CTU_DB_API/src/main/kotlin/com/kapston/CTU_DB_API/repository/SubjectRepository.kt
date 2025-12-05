@@ -11,6 +11,7 @@ import java.util.UUID
 
 interface SubjectRepository: JpaRepository<SubjectEntity, UUID> {
     fun existsBySubjectCodeOrName(subjectCode: String, name: String): Boolean
+    fun existsBySubjectCodeOrNameAndIdNot(subjectCode: String, name: String, id: UUID): Boolean
 
     @Query(
         """

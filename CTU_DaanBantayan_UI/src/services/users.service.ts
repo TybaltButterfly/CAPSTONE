@@ -194,7 +194,7 @@ class UsersService {
       lastName: string;
       gender: "MALE" | "FEMALE";
       birthDate: string;
-      contactNumber: string;
+      contactNumber?: string | null;
       address: string;
     }
   ): Promise<string> {

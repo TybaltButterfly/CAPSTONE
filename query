@@ -1,1 +1,1 @@
-sc query | findstr postgres
+postgresql-x64-17

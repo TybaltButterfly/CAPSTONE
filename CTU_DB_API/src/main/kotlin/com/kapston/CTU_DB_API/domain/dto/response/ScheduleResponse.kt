@@ -7,6 +7,7 @@ import com.kapston.CTU_DB_API.domain.entity.SectionEntity
 import com.kapston.CTU_DB_API.domain.entity.SubjectEntity
 import com.kapston.CTU_DB_API.domain.entity.UserEntity
 import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 import java.util.UUID
 
 data class ScheduleResponse(
@@ -15,12 +16,14 @@ data class ScheduleResponse(
     val subject: SubjectSummary,
     val section: SectionSummary,
     val days: String,
-    val startTime: LocalDateTime,
-    val endTime: LocalDateTime,
+    val startTime: String,
+    val endTime: String,
     val createdAt: LocalDateTime,
     val updatedAt: LocalDateTime?
 ) {
     companion object {
+        private val timeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+
         fun fromEntity(entity: ScheduleEntity): ScheduleResponse {
             // Validate required fields
             val entityId = entity.id ?: throw IllegalArgumentException("Schedule entity ID cannot be null")
@@ -32,8 +35,8 @@ data class ScheduleResponse(
                 subject = SubjectSummary.fromEntity(entity.subject),
                 section = SectionSummary.fromEntity(entity.section),
                 days = entity.days,
-                startTime = entity.startTime,
-                endTime = entity.endTime,
+                startTime = entity.startTime.format(timeFormatter),
+                endTime = entity.endTime.format(timeFormatter),
                 createdAt = createdAt,
                 updatedAt = entity.updatedAt
             )
@@ -117,6 +120,22 @@ data class AdviserSummary(
                 lastName = entity.lastName
             )
         }
+
+        fun fromIdAndName(id: UUID?, name: String?): AdviserSummary? {
+            if (id == null || name == null) return null
+
+            val nameParts = name.split(" ")
+            val firstName = nameParts.getOrNull(0) ?: ""
+            val middleName = if (nameParts.size > 2) nameParts[1] else null
+            val lastName = nameParts.lastOrNull() ?: ""
+
+            return AdviserSummary(
+                id = id,
+                firstName = firstName,
+                middleName = middleName,
+                lastName = lastName
+            )
+        }
     }
 }
 
@@ -134,7 +153,7 @@ data class SectionSummary(
                 id = entityId,
                 name = entity.name,
                 gradeLevel = entity.gradeLevel,
-                adviser = entity.adviser?.let { AdviserSummary.fromEntity(it) }
+                adviser = AdviserSummary.fromIdAndName(entity.adviserId, entity.adviserName)
             )
         }
     }

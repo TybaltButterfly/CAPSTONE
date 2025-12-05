@@ -28,8 +28,19 @@ export const attendanceService = {
     sectionId: string,
     quarter?: string
   ): Promise<AttendanceRecord[]> => {
+    let activeQuarter = quarter;
+    if (!activeQuarter) {
+      try {
+        const { settingsService } = await import('@/services/settings.service');
+        const activeQuarterData = await settingsService.getActiveQuarter();
+        activeQuarter = activeQuarterData?.activeQuarter;
+      } catch (error) {
+        console.warn('Failed to fetch active quarter for attendance, using no quarter filter:', error);
+      }
+    }
+
     const params = new URLSearchParams({ studentId, sectionId });
-    if (quarter) params.append("quarter", quarter);
+    if (activeQuarter) params.append("quarter", activeQuarter);
 
     const response = await api.get<AttendanceRecord[]>(`/api/attendance/student?${params}`);
     return response.data;
@@ -41,10 +52,10 @@ export const attendanceService = {
     date: string,
     quarter?: string
   ): Promise<AttendanceRecord[]> => {
-    const params = new URLSearchParams({ sectionId, date });
+    const params = new URLSearchParams({ date });
     if (quarter) params.append("quarter", quarter);
 
-    const response = await api.get<AttendanceRecord[]>(`/api/attendance/section/date?${params}`);
+    const response = await api.get<AttendanceRecord[]>(`/api/attendance/section/${sectionId}/date?${params}`);
     return response.data;
   },
 
@@ -54,8 +65,19 @@ export const attendanceService = {
     date: string,
     quarter?: string
   ): Promise<{ present: number; absent: number; late: number; total: number }> => {
+    let activeQuarter = quarter;
+    if (!activeQuarter) {
+      try {
+        const { settingsService } = await import('@/services/settings.service');
+        const activeQuarterData = await settingsService.getActiveQuarter();
+        activeQuarter = activeQuarterData?.activeQuarter;
+      } catch (error) {
+        console.warn('Failed to fetch active quarter for attendance, using no quarter filter:', error);
+      }
+    }
+
     const params = new URLSearchParams({ sectionId, date });
-    if (quarter) params.append("quarter", quarter);
+    if (activeQuarter) params.append("quarter", activeQuarter);
 
     const response = await api.get<{ present: number; absent: number; late: number; total: number }>(`/api/attendance/summary/section/date?${params}`);
     return response.data;
@@ -80,8 +102,19 @@ export const attendanceService = {
     date: string,
     quarter?: string
   ): Promise<DailyAttendanceSummary> => {
+    let activeQuarter = quarter;
+    if (!activeQuarter) {
+      try {
+        const { settingsService } = await import('@/services/settings.service');
+        const activeQuarterData = await settingsService.getActiveQuarter();
+        activeQuarter = activeQuarterData?.activeQuarter;
+      } catch (error) {
+        console.warn('Failed to fetch active quarter for attendance, using no quarter filter:', error);
+      }
+    }
+
     const params = new URLSearchParams({ sectionId, date });
-    if (quarter) params.append("quarter", quarter);
+    if (activeQuarter) params.append("quarter", activeQuarter);
 
     const response = await api.get<DailyAttendanceSummary>(`/api/attendance/summary/daily?${params}`);
     return response.data;

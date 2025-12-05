@@ -60,28 +60,28 @@ export default function LandingCards(): JSX.Element {
             <h2 className="card-title text-gray-800">Features Overview</h2>
             <ul className="space-y-4 text-gray-600 text-sm">
               <li className="flex gap-3 items-start">
-                <AcademicCapIcon className="w-5 h-5 text-primary" />
+                <AcademicCapIcon className="w-8 h-8 text-primary" />
                 <div>
                   <strong>Grade Tracking:</strong> View and manage quarterly,
-                  semester, or yearly grades
+                  quarter, or yearly grades
                 </div>
               </li>
               <li className="flex gap-3 items-start">
-                <ClockIcon className="w-5 h-5 text-primary" />
+                <ClockIcon className="w-8 h-8 text-primary" />
                 <div>
                   <strong>Attendance Monitoring:</strong> Record and review
                   attendance data with summaries
                 </div>
               </li>
               <li className="flex gap-3 items-start">
-                <DocumentTextIcon className="w-5 h-5 text-primary" />
+                <DocumentTextIcon className="w-8 h-8 text-primary" />
                 <div>
                   <strong>Report Generation:</strong> Printable performance and
                   attendance reports
                 </div>
               </li>
               <li className="flex gap-3 items-start">
-                <LockClosedIcon className="w-5 h-5 text-primary" />
+                <LockClosedIcon className="w-8 h-8 text-primary" />
                 <div>
                   <strong>Secure Login:</strong> Role-based access for Admin,
                   Teacher, and Student
@@ -115,7 +115,7 @@ export default function LandingCards(): JSX.Element {
                 </div>
               </li>
               <li className="flex gap-3 items-start">
-                <ClockIcon className="w-5 h-5 text-primary" />
+                <ClockIcon className="w-6 h-6 text-primary" />
                 <div>
                   <strong>Office Hours:</strong> {officeHours}
                 </div>

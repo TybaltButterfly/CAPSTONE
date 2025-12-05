@@ -1,18 +1,9 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, FormEvent } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
 import {
   Table,
   TableBody,
@@ -23,26 +14,39 @@ import {
 } from "@/components/ui/table";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { settingsService } from "@/services/settings.service";
 import { SchoolYearQuarter, SchoolYear } from "@/types/settings";
-import { Loader2, AlertCircle, CheckCircle, Edit, Plus, Calendar } from "lucide-react";
+import { Loader2, AlertCircle, CheckCircle, Edit, Plus, Trash2, Pencil } from "lucide-react";
+import { useAuth } from "@/contexts/auth.context";
 
 interface QuarterManagementProps {
   schoolYearId: number;
 }
 
 export function QuarterManagement({ schoolYearId }: QuarterManagementProps) {
+  const { isAdmin } = useAuth();
   const [quarters, setQuarters] = useState<SchoolYearQuarter[]>([]);
   const [schoolYear, setSchoolYear] = useState<SchoolYear | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
-  const [showCreateDialog, setShowCreateDialog] = useState(false);
-  const [showMonthEditor, setShowMonthEditor] = useState(false);
   const [selectedQuarter, setSelectedQuarter] = useState<SchoolYearQuarter | null>(null);
+
+  const [showCreateDialog, setShowCreateDialog] = useState(false);
+  const [showEditDialog, setShowEditDialog] = useState(false);
+  const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
-  const [isUpdatingMonths, setIsUpdatingMonths] = useState(false);
-  const [selectedMonths, setSelectedMonths] = useState<number[]>([]);
+  const [isEditing, setIsEditing] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [formData, setFormData] = useState({
+    quarter: '',
+    startDate: '',
+    endDate: ''
+  });
 
   useEffect(() => {
     fetchSchoolYearAndQuarters();
@@ -88,88 +92,6 @@ export function QuarterManagement({ schoolYearId }: QuarterManagementProps) {
     }
   };
 
-  const handleCreateQuarter = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const formData = new FormData(e.currentTarget);
-    setIsCreating(true);
-    setError(null);
-    setSuccessMessage(null);
-
-    try {
-      const quarter = formData.get("quarter") as string;
-      const startDate = formData.get("startDate") as string;
-      const endDate = formData.get("endDate") as string;
-
-      if (!quarter || !startDate || !endDate) {
-        throw new Error("All fields are required");
-      }
-
-      // Validate dates
-      const start = new Date(startDate);
-      const end = new Date(endDate);
-      if (end <= start) {
-        throw new Error("End date must be after start date");
-      }
-
-      if (!schoolYear) {
-        throw new Error("School year data not available");
-      }
-
-      const newQuarter = {
-        schoolYear: {
-          id: schoolYear.id,
-          startDate: schoolYear.startDate,
-          endDate: schoolYear.endDate,
-          termType: schoolYear.termType,
-          isActive: schoolYear.isActive,
-          isArchived: schoolYear.isArchived
-        },
-        quarter: quarter as 'Q1' | 'Q2' | 'Q3' | 'Q4',
-        startDate,
-        endDate,
-        status: 'UPCOMING' as const,
-        customMonths: [],
-        createdAt: new Date().toISOString(),
-      };
-
-      await settingsService.createQuarter(newQuarter);
-      await fetchQuarters();
-      setShowCreateDialog(false);
-      setSuccessMessage("Quarter created successfully!");
-      setTimeout(() => setSuccessMessage(null), 3000);
-    } catch (err) {
-      console.error("Failed to create quarter:", err);
-      setError(err instanceof Error ? err.message : "Failed to create quarter");
-    } finally {
-      setIsCreating(false);
-    }
-  };
-
-  const handleEditMonths = (quarter: SchoolYearQuarter) => {
-    setSelectedQuarter(quarter);
-    setSelectedMonths(quarter.customMonths || []);
-    setShowMonthEditor(true);
-  };
-
-  const handleUpdateMonths = async () => {
-    if (!selectedQuarter) return;
-
-    setIsUpdatingMonths(true);
-    setError(null);
-    try {
-      await settingsService.updateQuarterMonths(selectedQuarter.id, selectedMonths);
-      await fetchQuarters();
-      setShowMonthEditor(false);
-      setSuccessMessage("Quarter months updated successfully!");
-      setTimeout(() => setSuccessMessage(null), 3000);
-    } catch (err) {
-      console.error("Failed to update quarter months:", err);
-      setError(err instanceof Error ? err.message : "Failed to update quarter months");
-    } finally {
-      setIsUpdatingMonths(false);
-    }
-  };
-
   const handleActivateQuarter = async (quarter: SchoolYearQuarter) => {
     try {
       await settingsService.activateQuarter(quarter.id);
@@ -191,6 +113,113 @@ export function QuarterManagement({ schoolYearId }: QuarterManagementProps) {
     } catch (err) {
       console.error("Failed to close quarter:", err);
       setError(err instanceof Error ? err.message : "Failed to close quarter");
+    }
+  };
+
+  const handleCreateQuarter = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const formData = new FormData(event.currentTarget);
+    const quarter = formData.get('quarter') as 'Q1' | 'Q2' | 'Q3' | 'Q4';
+    const startDate = formData.get('startDate') as string;
+    const endDate = formData.get('endDate') as string;
+
+    // Validation
+    if (!quarter || !startDate || !endDate) {
+      setError("All fields are required");
+      return;
+    }
+
+    const start = new Date(startDate);
+    const end = new Date(endDate);
+    if (start >= end) {
+      setError("End date must be after start date");
+      return;
+    }
+
+    setIsCreating(true);
+    setError(null);
+    try {
+      await settingsService.createQuarter(schoolYearId, { quarter, startDate, endDate });
+      await fetchQuarters();
+      setShowCreateDialog(false);
+      setFormData({ quarter: '', startDate: '', endDate: '' });
+      setSuccessMessage("Quarter created successfully!");
+      setTimeout(() => setSuccessMessage(null), 3000);
+    } catch (err) {
+      console.error("Failed to create quarter:", err);
+      setError(err instanceof Error ? err.message : "Failed to create quarter");
+    } finally {
+      setIsCreating(false);
+    }
+  };
+
+  const handleEditQuarter = (quarter: SchoolYearQuarter) => {
+    setSelectedQuarter(quarter);
+    setFormData({
+      quarter: quarter.quarter as string,
+      startDate: new Date(quarter.startDate).toISOString().split('T')[0], // Extract date part
+      endDate: new Date(quarter.endDate).toISOString().split('T')[0]
+    });
+    setShowEditDialog(true);
+  };
+
+  const handleUpdateQuarter = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!selectedQuarter) return;
+
+    const formData = new FormData(event.currentTarget);
+    const quarter = formData.get('quarter') as 'Q1' | 'Q2' | 'Q3' | 'Q4';
+    const startDate = formData.get('startDate') as string;
+    const endDate = formData.get('endDate') as string;
+
+    // Validation
+    if (!quarter || !startDate || !endDate) {
+      setError("All fields are required");
+      return;
+    }
+
+    const start = new Date(startDate);
+    const end = new Date(endDate);
+    if (start >= end) {
+      setError("End date must be after start date");
+      return;
+    }
+
+    setIsEditing(true);
+    setError(null);
+    try {
+      await settingsService.updateQuarter(selectedQuarter.id, { quarter, startDate, endDate });
+      await fetchQuarters();
+      setShowEditDialog(false);
+      setSelectedQuarter(null);
+      setFormData({ quarter: '', startDate: '', endDate: '' });
+      setSuccessMessage("Quarter updated successfully!");
+      setTimeout(() => setSuccessMessage(null), 3000);
+    } catch (err) {
+      console.error("Failed to update quarter:", err);
+      setError(err instanceof Error ? err.message : "Failed to update quarter");
+    } finally {
+      setIsEditing(false);
+    }
+  };
+
+  const handleDeleteQuarter = async () => {
+    if (!selectedQuarter) return;
+
+    setIsDeleting(true);
+    setError(null);
+    try {
+      await settingsService.deleteQuarter(selectedQuarter.id);
+      await fetchQuarters();
+      setShowDeleteDialog(false);
+      setSelectedQuarter(null);
+      setSuccessMessage("Quarter deleted successfully!");
+      setTimeout(() => setSuccessMessage(null), 3000);
+    } catch (err) {
+      console.error("Failed to delete quarter:", err);
+      setError(err instanceof Error ? err.message : "Failed to delete quarter");
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -249,67 +278,79 @@ export function QuarterManagement({ schoolYearId }: QuarterManagementProps) {
         </Alert>
       )}
 
-      {/* Create Quarter Button */}
       <div className="flex justify-between items-center">
         <h3 className="text-lg font-semibold">Quarters</h3>
-        <Dialog open={showCreateDialog} onOpenChange={setShowCreateDialog}>
-          <DialogTrigger asChild>
-            <Button size="sm">
-              <Plus className="h-4 w-4 mr-1" />
-              Add Quarter
-            </Button>
-          </DialogTrigger>
+        {isAdmin && (
+          <Dialog open={showCreateDialog} onOpenChange={setShowCreateDialog}>
+            <DialogTrigger asChild>
+              <Button>
+                <Plus className="h-4 w-4 mr-2" />
+                Create Quarter
+              </Button>
+            </DialogTrigger>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>Create New Quarter</DialogTitle>
+              <DialogTitle>Create Quarter</DialogTitle>
+              <p className="text-sm text-muted-foreground">
+                Add a new quarter to the school year
+              </p>
             </DialogHeader>
             <form onSubmit={handleCreateQuarter} className="space-y-4">
-              <div>
-                <Label htmlFor="quarter">Quarter</Label>
-                <select
-                  id="quarter"
-                  name="quarter"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  required
-                >
-                  <option value="">Select Quarter</option>
-                  <option value="Q1">Q1 (First Quarter)</option>
-                  <option value="Q2">Q2 (Second Quarter)</option>
-                  <option value="Q3">Q3 (Third Quarter)</option>
-                  <option value="Q4">Q4 (Fourth Quarter)</option>
-                </select>
+              <div className="space-y-2">
+                <Label htmlFor="create-quarter">Quarter</Label>
+                <Select name="quarter" required>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select quarter" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Q1">Q1</SelectItem>
+                    <SelectItem value="Q2">Q2</SelectItem>
+                    <SelectItem value="Q3">Q3</SelectItem>
+                    <SelectItem value="Q4">Q4</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
-              <div>
-                <Label htmlFor="startDate">Start Date</Label>
+              <div className="space-y-2">
+                <Label htmlFor="create-startDate">Start Date</Label>
                 <Input
-                  id="startDate"
+                  id="create-startDate"
                   name="startDate"
                   type="date"
                   required
                 />
               </div>
-              <div>
-                <Label htmlFor="endDate">End Date</Label>
+              <div className="space-y-2">
+                <Label htmlFor="create-endDate">End Date</Label>
                 <Input
-                  id="endDate"
+                  id="create-endDate"
                   name="endDate"
                   type="date"
                   required
                 />
               </div>
-              <Button type="submit" disabled={isCreating}>
-                {isCreating ? (
-                  <>
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    Creating...
-                  </>
-                ) : (
-                  "Create Quarter"
-                )}
-              </Button>
+              <div className="flex justify-end gap-3">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setShowCreateDialog(false)}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={isCreating}>
+                  {isCreating ? (
+                    <>
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      Creating...
+                    </>
+                  ) : (
+                    "Create Quarter"
+                  )}
+                </Button>
+              </div>
             </form>
           </DialogContent>
         </Dialog>
+          )}
       </div>
 
       {/* Quarters Table */}
@@ -322,7 +363,6 @@ export function QuarterManagement({ schoolYearId }: QuarterManagementProps) {
                 <TableHead>Start Date</TableHead>
                 <TableHead>End Date</TableHead>
                 <TableHead>Status</TableHead>
-                <TableHead>Custom Months</TableHead>
                 <TableHead>Actions</TableHead>
               </TableRow>
             </TableHeader>
@@ -338,43 +378,42 @@ export function QuarterManagement({ schoolYearId }: QuarterManagementProps) {
                     </Badge>
                   </TableCell>
                   <TableCell>
-                    {quarter.customMonths && quarter.customMonths.length > 0 ? (
-                      <div className="flex flex-wrap gap-1">
-                        {quarter.customMonths.slice(0, 3).map((month) => (
-                          <Badge key={month} variant="outline" className="text-xs">
-                            {months.find(m => m.value === month)?.label.slice(0, 3)}
-                          </Badge>
-                        ))}
-                        {quarter.customMonths.length > 3 && (
-                          <Badge variant="outline" className="text-xs">
-                            +{quarter.customMonths.length - 3}
-                          </Badge>
-                        )}
-                      </div>
-                    ) : (
-                      <span className="text-gray-500 text-sm">Default</span>
-                    )}
-                  </TableCell>
-                  <TableCell>
                     <div className="flex gap-2">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handleEditMonths(quarter)}
-                      >
-                        <Edit className="h-3 w-3 mr-1" />
-                        Months
-                      </Button>
-                      {quarter.status === 'UPCOMING' && (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => handleActivateQuarter(quarter)}
-                        >
-                          Activate
-                        </Button>
+                      {isAdmin && (
+                        <>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => handleEditQuarter(quarter)}
+                          >
+                            <Pencil className="h-3 w-3 mr-1" />
+                            Edit
+                          </Button>
+                        </>
                       )}
-                      {quarter.status === 'ACTIVE' && (
+                      {quarter.status === 'UPCOMING' && isAdmin && (
+                        <>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => handleActivateQuarter(quarter)}
+                          >
+                            Activate
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                              setSelectedQuarter(quarter);
+                              setShowDeleteDialog(true);
+                            }}
+                          >
+                            <Trash2 className="h-3 w-3 mr-1" />
+                            Delete
+                          </Button>
+                        </>
+                      )}
+                      {quarter.status === 'ACTIVE' && isAdmin && (
                         <Button
                           variant="outline"
                           size="sm"
@@ -392,57 +431,103 @@ export function QuarterManagement({ schoolYearId }: QuarterManagementProps) {
         </CardContent>
       </Card>
 
-      {/* Month Editor Dialog */}
-      <Dialog open={showMonthEditor} onOpenChange={setShowMonthEditor}>
-        <DialogContent className="max-w-md">
+      {/* Edit Quarter Dialog */}
+      <Dialog open={showEditDialog} onOpenChange={setShowEditDialog}>
+        <DialogContent>
           <DialogHeader>
-            <DialogTitle>Edit Quarter Months</DialogTitle>
+            <DialogTitle>Edit Quarter</DialogTitle>
             <p className="text-sm text-muted-foreground">
-              Select the months for {selectedQuarter?.quarter}
+              Update quarter details
             </p>
           </DialogHeader>
-          <div className="space-y-4">
-            <div className="grid grid-cols-3 gap-2">
-              {months.map((month) => (
-                <div key={month.value} className="flex items-center space-x-2">
-                  <Checkbox
-                    id={`month-${month.value}`}
-                    checked={selectedMonths.includes(month.value)}
-                    onCheckedChange={(checked) => {
-                      if (checked) {
-                        setSelectedMonths(prev => [...prev, month.value]);
-                      } else {
-                        setSelectedMonths(prev => prev.filter(m => m !== month.value));
-                      }
-                    }}
-                  />
-                  <Label
-                    htmlFor={`month-${month.value}`}
-                    className="text-sm font-normal cursor-pointer"
-                  >
-                    {month.label}
-                  </Label>
-                </div>
-              ))}
+          <form onSubmit={handleUpdateQuarter} className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="edit-quarter">Quarter</Label>
+              <Select name="quarter" defaultValue={formData.quarter} required>
+                <SelectTrigger>
+                  <SelectValue placeholder="Select quarter" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="Q1">Q1</SelectItem>
+                  <SelectItem value="Q2">Q2</SelectItem>
+                  <SelectItem value="Q3">Q3</SelectItem>
+                  <SelectItem value="Q4">Q4</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="edit-startDate">Start Date</Label>
+              <Input
+                id="edit-startDate"
+                name="startDate"
+                type="date"
+                defaultValue={formData.startDate}
+                required
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="edit-endDate">End Date</Label>
+              <Input
+                id="edit-endDate"
+                name="endDate"
+                type="date"
+                defaultValue={formData.endDate}
+                required
+              />
             </div>
             <div className="flex justify-end gap-3">
-              <Button variant="outline" onClick={() => setShowMonthEditor(false)}>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setShowEditDialog(false)}
+              >
                 Cancel
               </Button>
-              <Button
-                onClick={handleUpdateMonths}
-                disabled={isUpdatingMonths}
-              >
-                {isUpdatingMonths ? (
+              <Button type="submit" disabled={isEditing}>
+                {isEditing ? (
                   <>
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                     Updating...
                   </>
                 ) : (
-                  "Update Months"
+                  "Update Quarter"
                 )}
               </Button>
             </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Confirmation Dialog */}
+      <Dialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Delete Quarter</DialogTitle>
+            <p className="text-sm text-muted-foreground">
+              Are you sure you want to delete {selectedQuarter?.quarter}? This action cannot be undone.
+            </p>
+          </DialogHeader>
+          <div className="flex justify-end gap-3">
+            <Button
+              variant="outline"
+              onClick={() => setShowDeleteDialog(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={handleDeleteQuarter}
+              disabled={isDeleting}
+            >
+              {isDeleting ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Deleting...
+                </>
+              ) : (
+                "Delete Quarter"
+              )}
+            </Button>
           </div>
         </DialogContent>
       </Dialog>

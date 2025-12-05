@@ -20,8 +20,9 @@ interface SectionRepository : JpaRepository<SectionEntity, UUID> {
      */
     @Query(
         """
-        SELECT s.id, s.name, s.grade_level, p.id, p.first_name, p.last_name,
-            (COALESCE(p.first_name, '') || ' ' || COALESCE(p.last_name, ''))
+        SELECT s.id, s.name, s.grade_level, s.adviser_id, s.adviser_name, s.created_at, s.updated_at,
+            p.id, p.first_name, p.middle_name, p.last_name,
+            (COALESCE(p.first_name, '') || ' ' || COALESCE(p.middle_name, '') || ' ' || COALESCE(p.last_name, ''))
         FROM sections s
         LEFT JOIN profiles p ON p.id = s.adviser_id
         WHERE
@@ -31,9 +32,10 @@ interface SectionRepository : JpaRepository<SectionEntity, UUID> {
             :adviserName IS NULL
             OR (
                 p.id IS NOT NULL AND (
-                    LOWER(p.first_name::text) LIKE LOWER('%' || :adviserName || '%')
-                    OR LOWER(p.middle_name::text) LIKE LOWER('%' || :adviserName || '%')
-                    OR LOWER(p.last_name::text) LIKE LOWER('%' || :adviserName || '%')
+                    LOWER(COALESCE(p.first_name, '')) LIKE LOWER('%' || :adviserName || '%')
+                    OR LOWER(COALESCE(p.last_name, '')) LIKE LOWER('%' || :adviserName || '%')
+                    OR LOWER(COALESCE(p.first_name, '') || ' ' || COALESCE(p.last_name, '')) LIKE LOWER('%' || :adviserName || '%')
+                    OR LOWER(COALESCE(p.first_name, '') || ' ' || COALESCE(p.middle_name, '') || ' ' || COALESCE(p.last_name, '')) LIKE LOWER('%' || :adviserName || '%')
                 )
             )
         )
@@ -100,7 +102,7 @@ interface SectionRepository : JpaRepository<SectionEntity, UUID> {
      * Set adviser to null for sections where adviser_id matches the given profile ID
      */
     @Modifying
-    @Query("UPDATE SectionEntity s SET s.adviser = null WHERE s.adviser.id = :profileId")
+    @Query("UPDATE SectionEntity s SET s.adviserId = null, s.adviserName = null WHERE s.adviserId = :profileId")
     fun setAdviserToNull(@Param("profileId") profileId: UUID): Int
 
     /**

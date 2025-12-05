@@ -10,10 +10,13 @@ data class CreateSectionRequest(
     val adviser: String? = null
 ) {
     fun toEntity(adviserEntity: ProfileEntity?): SectionEntity {
+        val adviserId = adviserEntity?.id
+        val adviserName = adviserEntity?.let { "${it.firstName} ${it.middleName ?: ""} ${it.lastName}".trim() }
         return SectionEntity(
             name = this.name,
             gradeLevel = this.gradeLevel,
-            adviser = adviserEntity
+            adviserId = adviserId,
+            adviserName = adviserName
         )
     }
 }

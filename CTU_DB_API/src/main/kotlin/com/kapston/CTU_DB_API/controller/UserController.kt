@@ -5,6 +5,7 @@ import com.kapston.CTU_DB_API.domain.dto.response.UserResponse
 import com.kapston.CTU_DB_API.domain.entity.ProfileEntity
 import com.kapston.CTU_DB_API.domain.entity.UserEntity
 import com.kapston.CTU_DB_API.service.abstraction.ProfileService
+import com.kapston.CTU_DB_API.service.abstraction.SectionService
 import com.kapston.CTU_DB_API.service.abstraction.UserService
 import com.kapston.CTU_DB_API.utility.HashUtils.hashPassword
 import com.kapston.CTU_DB_API.utility.JwtUtils
@@ -32,9 +33,11 @@ import java.util.UUID
 class UserController(
     private val userService: UserService,
     private val profileService: ProfileService,
-    private val jwtUtils: JwtUtils
+    private val jwtUtils: JwtUtils,
+    private val sectionService: SectionService
 ) {
     @PostMapping
+    @PreAuthorize("hasRole('ADMIN') or (hasRole('TEACHER') and #user.role != 'ADMIN')")
     fun register(
         request: HttpServletRequest,
         @CookieValue("jwt") jwt: String,
@@ -44,26 +47,32 @@ class UserController(
             // Validate JWT token
             jwtUtils.validateAccessToken(jwt)
 
-            // Validate request data
+            // Validate email
             if (user.email.isBlank()) {
                 return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                     .body("Email is required and cannot be empty")
             }
 
-            if (user.password.isBlank()) {
-                return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                    .body("Password is required and cannot be empty")
+            // Use default password if null or blank
+            val rawPassword = if (user.password.isNullOrBlank()) {
+                "admin123"
+            } else {
+                user.password
             }
 
-            val hashPass = user.password.hashPassword()
-            val hashedUser = RegisterRequest(email = user.email, password = hashPass, role = user.role)
+            val hashedPassword = rawPassword.hashPassword()
+
+            val hashedUser = RegisterRequest(
+                email = user.email,
+                password = hashedPassword,
+                role = user.role
+            )
 
             val userResponse = userService.create(hashedUser)
 
             return ResponseEntity.status(HttpStatus.CREATED).body(userResponse)
 
         } catch (e: Exception) {
-            // Re-throw the exception to be handled by GlobalExceptionHandler
             throw e
         }
     }
@@ -167,7 +176,7 @@ fun getAllUsers(
     val (users, totalElements) = userService.getUsersWithEnrollments(email, role, page, size)
 
     val response = mapOf(
-        "content" to users.map { UserResponse.fromEntity(it) },  // <- convert to UserResponse
+        "content" to users.map { UserResponse.fromEntity(it, sectionService) },  // <- convert to UserResponse
         "totalElements" to totalElements,
         "totalPages" to ((totalElements + size - 1) / size),
         "size" to size,
@@ -195,7 +204,7 @@ fun getAllSystemUsers(
     val (users, totalElements) = userService.getUsersWithEnrollments(email, role, isAdviser, page, size)
 
     val response = mapOf(
-        "content" to users.map { UserResponse.fromEntity(it) },  // <- convert to UserResponse
+        "content" to users.map { UserResponse.fromEntity(it, sectionService) },  // <- convert to UserResponse
         "totalElements" to totalElements,
         "totalPages" to ((totalElements + size - 1) / size),
         "size" to size,
@@ -224,7 +233,7 @@ fun searchUsers(
     val (users, totalElements) = userService.searchUsers(email, role, grade, section, page, size)
 
     val response = mapOf(
-        "content" to users.map { UserResponse.fromEntity(it) },  // <- convert to UserResponse
+        "content" to users.map { UserResponse.fromEntity(it, sectionService) },  // <- convert to UserResponse
         "totalElements" to totalElements,
         "totalPages" to ((totalElements + size - 1) / size),
         "size" to size,
@@ -248,10 +257,10 @@ fun searchUsers(
         val section = body["section"]
 
         // Update user in service
-        val updatedUser = userService.updateUser(id, email, gradeLevel, section)
+        val updatedUser = userService.updateUser(id, email, gradeLevel, section, null)
 
         // Convert to UserResponse for frontend
-        val userResponse = UserResponse.fromEntity(updatedUser)
+        val userResponse = UserResponse.fromEntity(updatedUser, sectionService)
 
         return ResponseEntity.ok(userResponse)
     }

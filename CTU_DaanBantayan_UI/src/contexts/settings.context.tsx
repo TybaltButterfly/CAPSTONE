@@ -2,8 +2,15 @@
 
 import { createContext, useContext, useEffect, useState } from 'react';
 import { settingsService } from '@/services/settings.service';
-import { SchoolYear, SchoolProfile, SecuritySettings, NotificationTemplate, BackupPoint, SchoolYearQuarter } from '@/types/settings';
-import { useQuarterUpdates, QuarterData } from '@/hooks/useQuarterUpdates';
+import {
+  SchoolYear,
+  SchoolProfile,
+  SecuritySettings,
+  NotificationTemplate,
+  BackupPoint
+} from '@/types/settings';
+import { useQuarterUpdates } from '@/hooks/useQuarterUpdates';
+import { ActiveQuarterResponse } from '@/types/settings';
 import { useAuth } from '@/contexts/auth.context';
 
 interface SettingsContextType {
@@ -16,7 +23,7 @@ interface SettingsContextType {
   loading: boolean;
   error: string | null;
   refreshSettings: () => Promise<void>;
-  activeQuarter: QuarterData | undefined;
+  activeQuarter: ActiveQuarterResponse | undefined;
   quarterUpdateMessage: string | null;
 }
 
@@ -24,112 +31,116 @@ const SettingsContext = createContext<SettingsContextType | undefined>(undefined
 
 export function SettingsProvider({ children }: { children: React.ReactNode }) {
   const { authState } = useAuth();
+
   const [schoolYear, setSchoolYear] = useState<SchoolYear | null>(null);
   const [schoolYears, setSchoolYears] = useState<SchoolYear[]>([]);
   const [schoolProfile, setSchoolProfile] = useState<SchoolProfile | null>(null);
+
   const [securitySettings, setSecuritySettings] = useState<SecuritySettings | null>(null);
   const [notificationTemplates, setNotificationTemplates] = useState<NotificationTemplate[]>([]);
   const [backups, setBackups] = useState<BackupPoint[]>([]);
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [quarterUpdateMessage, setQuarterUpdateMessage] = useState<string | null>(null);
+  const [activeQuarter, setActiveQuarter] = useState<ActiveQuarterResponse | undefined>(undefined);
 
   const { quarters, lastUpdate } = useQuarterUpdates();
-
-  // Get the active quarter from the quarters map
-  const activeQuarter = Array.from(quarters.values()).find(q => q.status === 'ACTIVE');
 
   const refreshSettings = async () => {
     try {
       setLoading(true);
       setError(null);
 
-      // Only fetch authenticated data if user is logged in
-      if (authState.isAuthenticated) {
-        const [
-          activeYear,
-          allYears,
-          profile
-        ] = await Promise.all([
+      // ============================================================
+      // BEFORE AUTHENTICATION IS KNOWN → DO NOT FETCH ANYTHING YET
+      // ============================================================
+      if (authState.isLoading) {
+        return;
+      }
+
+      // ============================================================
+      // UNAUTHENTICATED USER → FETCH ONLY PUBLIC DATA
+      // ============================================================
+      if (!authState.isAuthenticated) {
+        const [activeYear, allYears, profile, activeQuarterApi] = await Promise.all([
           settingsService.getActiveSchoolYear(),
           settingsService.getSchoolYears(),
-          settingsService.getSchoolProfile()
+          settingsService.getSchoolProfile(),
+          settingsService.getActiveQuarter(),
         ]);
 
         setSchoolYear(activeYear);
         setSchoolYears(allYears);
         setSchoolProfile(profile);
+        setActiveQuarter(activeQuarterApi || undefined);
 
-        // Only fetch admin-only data if user has ADMIN role
-        console.log('🔐 Auth state for security settings:', {
-          isAuthenticated: authState.isAuthenticated,
-          userRole: authState.user?.role,
-          userId: authState.user?.id
-        });
+        setSecuritySettings(null);
+        setNotificationTemplates([]);
+        setBackups([]);
 
-        if (authState.user?.role === 'ADMIN') {
-          console.log('🔑 Fetching admin-only settings...');
-          try {
-            const [
-              security,
-              templates,
-              backupPoints
-            ] = await Promise.all([
-              settingsService.getSecuritySettings(),
-              settingsService.getAllTemplates(),
-              settingsService.getBackups()
-            ]);
+        return;
+      }
 
-            setSecuritySettings(security);
-            setNotificationTemplates(templates);
-            setBackups(backupPoints);
-            console.log('✅ Admin settings fetched successfully');
-          } catch (error) {
-            console.error('❌ Failed to fetch admin settings:', error);
-            // Don't clear admin data on error - keep previous state
-            // setSecuritySettings(null);
-            // setNotificationTemplates([]);
-            // setBackups([]);
-          }
-        } else {
-          console.log('🚫 User is not admin, skipping admin settings');
-          // Clear admin-only data for non-admin users
-          setSecuritySettings(null);
-          setNotificationTemplates([]);
-          setBackups([]);
+      // ============================================================
+      // AUTHENTICATED USER → FETCH NORMAL USER DATA
+      // ============================================================
+      const [activeYear, allYears, profile, activeQuarterApi] = await Promise.all([
+        settingsService.getActiveSchoolYear(),
+        settingsService.getSchoolYears(),
+        settingsService.getSchoolProfile(),
+        settingsService.getActiveQuarter(),
+      ]);
+
+      setSchoolYear(activeYear);
+      setSchoolYears(allYears);
+      setSchoolProfile(profile);
+      setActiveQuarter(activeQuarterApi || undefined);
+
+      // ============================================================
+      // ADMIN USER → FETCH ADMIN-ONLY SETTINGS
+      // ============================================================
+
+      // Only fetch admin APIs if user is fully loaded AND is ADMIN
+      if (authState.user && authState.user.role === "ADMIN") {
+        try {
+          const [security, templates, backupPoints] = await Promise.all([
+            settingsService.getSecuritySettings(),
+            settingsService.getAllTemplates(),
+            settingsService.getBackups()
+          ]);
+
+          setSecuritySettings(security);
+          setNotificationTemplates(templates);
+          setBackups(backupPoints);
+        } catch (adminError) {
+          console.error("❌ Admin settings fetch failed:", adminError);
         }
       } else {
-        // For unauthenticated users, only fetch public data
-        const [
-          activeYear,
-          allYears,
-          profile
-        ] = await Promise.all([
-          settingsService.getActiveSchoolYear(),
-          settingsService.getSchoolYears(),
-          settingsService.getSchoolProfile()
-        ]);
-
-        setSchoolYear(activeYear);
-        setSchoolYears(allYears);
-        setSchoolProfile(profile);
-        // Clear authenticated-only data
+        // NON-ADMIN → ALWAYS CLEAR ADMIN DATA
         setSecuritySettings(null);
         setNotificationTemplates([]);
         setBackups([]);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'An error occurred');
+      setError(err instanceof Error ? err.message : "An error occurred");
     } finally {
       setLoading(false);
     }
-  };
+    };
 
+  // ============================================================
+  // RUN ONLY **AFTER** AUTH STATE IS CONFIRMED
+  // ============================================================
   useEffect(() => {
-    refreshSettings();
-  }, [authState.isAuthenticated]);
+    if (!authState.isLoading) {
+      refreshSettings();
+    }
+  }, [authState.isAuthenticated, authState.isLoading]);
 
-  // Show quarter update message when quarter changes
+  // ============================================================
+  // QUARTER UPDATE MESSAGE EFFECT
+  // ============================================================
   useEffect(() => {
     if (lastUpdate) {
       setQuarterUpdateMessage(`Quarter updated at ${lastUpdate.toLocaleTimeString()}`);
@@ -151,7 +162,7 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
         error,
         refreshSettings,
         activeQuarter,
-        quarterUpdateMessage
+        quarterUpdateMessage,
       }}
     >
       {children}
@@ -162,7 +173,7 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
 export function useSettings() {
   const context = useContext(SettingsContext);
   if (context === undefined) {
-    throw new Error('useSettings must be used within a SettingsProvider');
+    throw new Error("useSettings must be used within a SettingsProvider");
   }
   return context;
 }

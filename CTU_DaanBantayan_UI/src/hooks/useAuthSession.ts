@@ -54,34 +54,40 @@ export function useAuthSession() {
       try {
         const storage = getStorage();
         const savedState = storage?.getItem(AUTH_STORAGE_KEY);
-        if (savedState) {
-          const parsed = JSON.parse(savedState);
-          console.log("🔄 Checking cached auth state:", parsed);
+if (savedState) {
+  const parsed = JSON.parse(savedState);
+  console.log("🔄 Checking cached auth state:", parsed);
 
-          // Check if session has expired (only for localStorage)
-          if (
-            !SESSION_CONFIG.useSessionStorage &&
-            parsed.timestamp &&
-            isSessionExpired(parsed.timestamp)
-          ) {
-            console.log("⏰ Session expired - clearing auth state");
-            storage?.removeItem(AUTH_STORAGE_KEY);
-            return null;
-          }
+  try {
+    console.log("[useAuthSession] Storage content before expiry check:", savedState);
+  } catch (e) {
+    console.warn("[useAuthSession] Error logging storage content:", e);
+  }
 
-          // If we have valid cached auth data and session is not expired, return it
-          if (parsed.isAuthenticated && parsed.user) {
-            const sessionType = SESSION_CONFIG.useSessionStorage
-              ? "session"
-              : "persistent";
-            console.log(`✅ Using cached auth state (${sessionType} storage)`);
-            return {
-              isAuthenticated: parsed.isAuthenticated,
-              user: parsed.user,
-              profile: parsed.profile || null,
-            };
-          }
-        }
+  // Check if session has expired (only for localStorage)
+  if (
+    !SESSION_CONFIG.useSessionStorage &&
+    parsed.timestamp &&
+    isSessionExpired(parsed.timestamp)
+  ) {
+    console.log("⏰ Session expired - clearing auth state");
+    storage?.removeItem(AUTH_STORAGE_KEY);
+    return null;
+  }
+
+  // If we have valid cached auth data and session is not expired, return it
+  if (parsed.isAuthenticated && parsed.user) {
+    const sessionType = SESSION_CONFIG.useSessionStorage
+      ? "session"
+      : "persistent";
+    console.log(`✅ Using cached auth state (${sessionType} storage)`);
+    return {
+      isAuthenticated: parsed.isAuthenticated,
+      user: parsed.user,
+      profile: parsed.profile || null,
+    };
+  }
+}
       } catch (error) {
         console.warn("Failed to restore auth state from storage:", error);
         const storage = getStorage();

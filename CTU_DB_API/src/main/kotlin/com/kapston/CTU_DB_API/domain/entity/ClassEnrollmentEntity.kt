@@ -22,8 +22,12 @@ class ClassEnrollmentEntity(
     val schoolYear: String? = null,
 
     @Enumerated(EnumType.STRING)
+    @Convert(converter = com.kapston.CTU_DB_API.config.QuarterAttributeConverter::class)
     @Column(name = "quarter")
     val quarter: Quarter? = null,
+
+    @Column(name = "is_active", nullable = false)
+    var isActive: Boolean = true,
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)

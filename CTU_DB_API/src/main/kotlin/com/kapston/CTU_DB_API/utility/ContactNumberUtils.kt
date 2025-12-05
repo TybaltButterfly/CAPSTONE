@@ -16,7 +16,7 @@ object ContactNumberUtils {
         }
 
         // Remove all non-digit characters
-        val digitsOnly = contactNumber.replace(Regex("[^\\d]"), "")
+        val digitsOnly = contactNumber!!.replace(Regex("[^\\d]"), "")
 
         return when {
             // If starts with +63, remove +63 and ensure 09 prefix
@@ -53,7 +53,7 @@ object ContactNumberUtils {
         }
 
         // Check for display format: 09XX XXX XXXX (with spaces)
-        if (contactNumber.matches(Regex("""^09\d{2} \d{3} \d{4}$"""))) {
+        if (contactNumber!!.matches(Regex("""^09\d{2} \d{3} \d{4}$"""))) {
             return true
         }
 

@@ -2,6 +2,7 @@ package com.kapston.CTU_DB_API.domain.entity
 
 import com.kapston.CTU_DB_API.domain.Enums.Gender
 import com.kapston.CTU_DB_API.domain.dto.response.ProfileResponse
+import com.kapston.CTU_DB_API.service.abstraction.SectionService
 import jakarta.persistence.*
 import org.hibernate.annotations.ColumnTransformer
 import org.hibernate.annotations.CreationTimestamp
@@ -49,8 +50,8 @@ class ProfileEntity(
     @Column(name = "grade_level")
     var gradeLevel: String? = null,
 
-    @Column(name = "is_adviser", nullable = false)
-    var isAdviser: Boolean = false,
+    @Column(name = "lrn")
+    var lrn: String? = null,
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
@@ -71,5 +72,5 @@ class ProfileEntity(
 )
 
 {
-    fun toResponse(): ProfileResponse = ProfileResponse.fromEntity(this)
+    fun toResponse(sectionService: SectionService): ProfileResponse = ProfileResponse.fromEntity(this, sectionService)
 }

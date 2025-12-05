@@ -9,18 +9,22 @@ import { Textarea } from "@/components/ui/textarea";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { AlertTriangle, Calculator, Save, Send, Users } from "lucide-react";
+import { AlertTriangle, Calculator, Save, Send, Users, BarChart3, Package, Calendar, Briefcase } from "lucide-react";
 import { enrollmentService, EnrolledStudentResponse } from "@/services/enrollment.service";
 import { gradesService } from "@/services/grades.service";
 import { feedbackService } from "@/services/feedback.service";
-import { ScheduleResponse, Quarter } from "@/types/api";
+import { quarterPackagesService } from "@/services/quarter-packages.service";
+import { ScheduleResponse, Quarter, QuarterPackageResponse, RecordApprovalResponse } from "@/types/api";
 import { GradeResponse, FeedbackResponse } from "@/types/grades";
 import { useAuth } from "@/contexts/auth.context";
+import { useSettings } from "@/contexts/settings.context";
 import { toast } from "sonner";
+import { StatusBadge } from "@/components/ui/StatusBadge";
+
 
 interface QuarterlyEncodingComponentProps {
   selectedSchedule: ScheduleResponse | null;
-  selectedQuarter: Quarter;
+  onNavigate?: (item: string) => void;
 }
 
 interface StudentGradeData {
@@ -35,14 +39,18 @@ interface StudentGradeData {
   existingFeedback: FeedbackResponse | null;
 }
 
-export default function QuarterlyEncodingComponent({ selectedSchedule, selectedQuarter }: QuarterlyEncodingComponentProps) {
+export default function QuarterlyEncodingComponent({ selectedSchedule, onNavigate }: QuarterlyEncodingComponentProps) {
   const { user } = useAuth();
+  const { activeQuarter } = useSettings();
   const [students, setStudents] = useState<StudentGradeData[]>([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [enrolledStudents, setEnrolledStudents] = useState<EnrolledStudentResponse[]>([]);
-  const [currentQuarter, setCurrentQuarter] = useState<Quarter>(Quarter.Q1);
+  const [submissionStatus, setSubmissionStatus] = useState<"Draft" | "Returned" | "ForAdviser">("Draft");
+  const [quarterPackage, setQuarterPackage] = useState<QuarterPackageResponse | null>(null);
+  const [approvalHistory, setApprovalHistory] = useState<RecordApprovalResponse[]>([]);
+
 
   // Grade weights (configurable)
   const GRADE_WEIGHTS = {
@@ -55,20 +63,22 @@ export default function QuarterlyEncodingComponent({ selectedSchedule, selectedQ
   useEffect(() => {
     if (selectedSchedule?.section.id) {
       loadEnrolledStudents();
-      determineCurrentQuarter();
     }
-  }, [selectedSchedule, selectedQuarter]);
+  }, [selectedSchedule]);
 
   // Load existing grades and feedback when students or quarter change
   useEffect(() => {
-    if (enrolledStudents.length > 0 && selectedSchedule) {
+    if (enrolledStudents.length > 0 && selectedSchedule && activeQuarter) {
       loadExistingData();
     }
-  }, [enrolledStudents, currentQuarter, selectedSchedule, selectedQuarter]);
+  }, [enrolledStudents, activeQuarter, selectedSchedule]);
 
-  const determineCurrentQuarter = () => {
-    setCurrentQuarter(selectedQuarter);
-  };
+  // Load quarter package data when section or quarter changes
+  useEffect(() => {
+    if (selectedSchedule?.section.id && activeQuarter?.activeQuarter) {
+      loadQuarterPackageData();
+    }
+  }, [selectedSchedule?.section.id, activeQuarter?.activeQuarter]);
 
   const loadEnrolledStudents = async () => {
     if (!selectedSchedule?.section.id) return;
@@ -100,16 +110,16 @@ export default function QuarterlyEncodingComponent({ selectedSchedule, selectedQ
   };
 
   const loadExistingData = async () => {
-    if (!selectedSchedule?.section.id || !selectedSchedule?.subject.id) return;
+    if (!selectedSchedule?.section.id || !selectedSchedule?.subject.id || !activeQuarter?.activeQuarter) return;
 
     try {
       // Load existing grades for all students
       const gradePromises = enrolledStudents.map(student =>
-        gradesService.getGradesForStudent(student.studentId, selectedSchedule.section.id, currentQuarter)
+        gradesService.getGradesForStudent(student.studentId, selectedSchedule.section.id, activeQuarter.activeQuarter)
       );
 
       const feedbackPromises = enrolledStudents.map(student =>
-        feedbackService.getFeedbackForStudent(student.studentId, selectedSchedule.section.id, currentQuarter)
+        feedbackService.getFeedbackForStudent(student.studentId, selectedSchedule.section.id, activeQuarter.activeQuarter)
       );
 
       const [gradesResults, feedbackResults] = await Promise.all([
@@ -154,6 +164,45 @@ export default function QuarterlyEncodingComponent({ selectedSchedule, selectedQ
     } catch (error) {
       console.error("Failed to load existing data:", error);
       // Don't show error toast here as it's not critical for initial load
+    }
+  };
+
+  const loadQuarterPackageData = async () => {
+    if (!selectedSchedule?.section.id || !activeQuarter?.activeQuarter) return;
+
+    try {
+      const quarterPackageData = await quarterPackagesService.getQuarterPackage(
+        selectedSchedule.section.id,
+        activeQuarter.activeQuarter as Quarter
+      );
+
+      if (quarterPackageData) {
+        setQuarterPackage(quarterPackageData);
+
+        // Map package status to component status
+        const statusMap: Record<string, "Draft" | "Returned" | "ForAdviser"> = {
+          PENDING: "Draft",
+          RETURNED: "Returned",
+          APPROVED: "ForAdviser",
+          PUBLISHED: "ForAdviser",
+        };
+        setSubmissionStatus(statusMap[quarterPackageData.status] || "Draft");
+
+        // Load approval history if package exists
+        const history = await quarterPackagesService.getApprovalHistory(quarterPackageData.id);
+        setApprovalHistory(history);
+      } else {
+        // No package exists, set to draft
+        setQuarterPackage(null);
+        setSubmissionStatus("Draft");
+        setApprovalHistory([]);
+      }
+    } catch (error) {
+      console.error("Failed to load quarter package data:", error);
+      // Set default state on error
+      setQuarterPackage(null);
+      setSubmissionStatus("Draft");
+      setApprovalHistory([]);
     }
   };
 
@@ -223,7 +272,7 @@ export default function QuarterlyEncodingComponent({ selectedSchedule, selectedQ
   };
 
   const handleSaveDraft = async () => {
-    if (!selectedSchedule?.section.id || !selectedSchedule?.subject.id) return;
+    if (!selectedSchedule?.section.id || !selectedSchedule?.subject.id || !activeQuarter?.activeQuarter) return;
 
     try {
       setSaving(true);
@@ -239,7 +288,7 @@ export default function QuarterlyEncodingComponent({ selectedSchedule, selectedQ
               student.studentId,
               selectedSchedule.subject.id,
               selectedSchedule.section.id,
-              currentQuarter,
+              activeQuarter.activeQuarter,
               "WRITTEN",
               student.written
             )
@@ -252,7 +301,7 @@ export default function QuarterlyEncodingComponent({ selectedSchedule, selectedQ
               student.studentId,
               selectedSchedule.subject.id,
               selectedSchedule.section.id,
-              currentQuarter,
+              activeQuarter.activeQuarter,
               "PERFORMANCE",
               student.performance
             )
@@ -265,21 +314,23 @@ export default function QuarterlyEncodingComponent({ selectedSchedule, selectedQ
               student.studentId,
               selectedSchedule.subject.id,
               selectedSchedule.section.id,
-              currentQuarter,
+              activeQuarter.activeQuarter,
               "EXAM",
               student.exam
             )
           );
         }
 
-        // Calculate and save final grade
+        // Save final grade directly (calculated on frontend)
         if (student.final !== null) {
           promises.push(
-            gradesService.calculateFinalGrade(
+            gradesService.recordGrade(
               student.studentId,
               selectedSchedule.subject.id,
               selectedSchedule.section.id,
-              currentQuarter
+              activeQuarter.activeQuarter,
+              "FINAL",
+              student.final
             )
           );
         }
@@ -290,7 +341,7 @@ export default function QuarterlyEncodingComponent({ selectedSchedule, selectedQ
             feedbackService.recordFeedback(
               student.studentId,
               selectedSchedule.section.id,
-              currentQuarter,
+              activeQuarter.activeQuarter,
               student.feedback.trim()
             )
           );
@@ -315,16 +366,39 @@ export default function QuarterlyEncodingComponent({ selectedSchedule, selectedQ
   const handleSubmitToAdviser = async () => {
     if (!validateData()) return;
 
+    if (!selectedSchedule?.section.id || !activeQuarter?.activeQuarter || !user?.id) {
+      toast.error("Missing required information for submission");
+      return;
+    }
+
     try {
       setSubmitting(true);
 
       // First save all data
       await handleSaveDraft();
 
-      // TODO: Implement quarter package creation and submission
-      // This would involve creating/updating a quarter package and changing its status
+      // Create or update quarter package
+      let packageToSubmit = quarterPackage;
+      if (!packageToSubmit) {
+        // Create new quarter package if it doesn't exist
+        packageToSubmit = await quarterPackagesService.createQuarterPackage(
+          selectedSchedule.section.id,
+          activeQuarter.activeQuarter as Quarter
+        );
+        setQuarterPackage(packageToSubmit);
+      }
 
-      toast.success("Records submitted to adviser for review");
+      // Submit the quarter package
+      if (packageToSubmit) {
+        await quarterPackagesService.submitQuarterPackage(packageToSubmit.id, user.id);
+
+        // Reload quarter package data to update status
+        await loadQuarterPackageData();
+
+        toast.success("Records submitted to adviser for review");
+      } else {
+        throw new Error("Unable to submit package: missing package information");
+      }
     } catch (error) {
       console.error("Failed to submit to adviser:", error);
       toast.error("Failed to submit to adviser");
@@ -355,21 +429,79 @@ export default function QuarterlyEncodingComponent({ selectedSchedule, selectedQ
           <div>
             <h2 className="text-2xl font-bold tracking-tight">Quarterly Grade Encoding</h2>
             <p className="text-muted-foreground">
-              {selectedSchedule.subject.name} - {selectedSchedule.section.name} - {currentQuarter}
+              {selectedSchedule.subject.name} - {selectedSchedule.section.name} - {activeQuarter?.activeQuarter || 'Unknown'}
             </p>
           </div>
           <div className="flex items-center gap-4">
-            <Badge variant="outline">Current Quarter: {currentQuarter}</Badge>
-            <Button onClick={handleSaveDraft} disabled={saving} variant="outline">
-              <Save className="mr-2 h-4 w-4" />
-              {saving ? "Saving..." : "Save Draft"}
-            </Button>
-            <Button onClick={handleSubmitToAdviser} disabled={submitting}>
-              <Send className="mr-2 h-4 w-4" />
-              {submitting ? "Submitting..." : "Submit to Adviser"}
-            </Button>
+            <Badge variant="outline">Current Quarter: {activeQuarter?.activeQuarter || 'Unknown'}</Badge>
+            <StatusBadge status={submissionStatus} />
           </div>
         </div>
+      </div>
+
+      {/* Quick Access Panel */}
+      <div className="px-4 lg:px-6">
+        <Card className="border-blue-200 bg-blue-50">
+          <CardHeader>
+            <CardTitle className="text-lg flex items-center gap-2">
+              <Package className="h-5 w-5" />
+              Quick Actions for {selectedSchedule?.section.name} - {selectedSchedule?.subject.name}
+            </CardTitle>
+            <CardDescription>
+              Access related functions without leaving this page
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="flex gap-3 flex-wrap">
+              <Button
+                variant="outline"
+                onClick={() => onNavigate?.("my-quarter-package")}
+                className="flex items-center gap-2"
+              >
+                <Package className="h-4 w-4" />
+                Manage Quarter Package
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() => onNavigate?.("daily-attendance")}
+                className="flex items-center gap-2"
+              >
+                <Calendar className="h-4 w-4" />
+                Mark Attendance
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() => onNavigate?.("select-class-subject")}
+                className="flex items-center gap-2"
+              >
+                <Briefcase className="h-4 w-4" />
+                Switch Class
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Quick Actions */}
+      <div className="px-4 lg:px-6">
+        <Card>
+          <CardHeader>
+            <CardTitle>Quick Actions</CardTitle>
+            <CardDescription>Access save options and check submission status</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="flex gap-4">
+              <Button variant="outline" onClick={() => onNavigate?.("save-options")}>
+                <Save className="h-4 w-4 mr-2" />
+                Save Options
+              </Button>
+              <Button variant="outline" onClick={() => onNavigate?.("status")}>
+                <BarChart3 className="h-4 w-4 mr-2" />
+                Status
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
       </div>
 
       {/* Summary Cards */}
@@ -538,6 +670,37 @@ export default function QuarterlyEncodingComponent({ selectedSchedule, selectedQ
                   </div>
                 </div>
               ))}
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Remarks Section */}
+      <div className="px-4 lg:px-6">
+        <Card>
+          <CardHeader>
+            <CardTitle>Quarter Remarks</CardTitle>
+            <CardDescription>
+              Add any additional remarks or notes for this quarter package (maximum 500 characters).
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-2">
+              <Textarea
+                value={quarterPackage?.remarks || ""}
+                onChange={(e) => {
+                  const remarks = e.target.value;
+                  if (remarks.length <= 500) {
+                    setQuarterPackage(prev => prev ? { ...prev, remarks } : null);
+                  }
+                }}
+                placeholder="Enter remarks for this quarter package..."
+                rows={4}
+                maxLength={500}
+              />
+              <div className="text-sm text-muted-foreground text-right">
+                {(quarterPackage?.remarks || "").length}/500 characters
+              </div>
             </div>
           </CardContent>
         </Card>

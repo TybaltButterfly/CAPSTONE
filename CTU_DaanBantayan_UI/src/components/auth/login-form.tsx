@@ -25,7 +25,6 @@ export function LoginForm({
   const [formData, setFormData] = useState<LoginFormData>({
     email: "",
     password: "",
-    rememberMe: false,
   });
   const [showPassword, setShowPassword] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<{
@@ -61,8 +60,6 @@ export function LoginForm({
 
     if (!formData.password) {
       errors.password = "Password is required";
-    } else if (formData.password.length < 6) {
-      errors.password = "Password must be at least 6 characters";
     }
 
     setFieldErrors(errors);
@@ -118,12 +115,13 @@ export function LoginForm({
                     id="email"
                     name="email"
                     type="email"
-                    placeholder="student@adsm.edu.ph"
+                    placeholder="email@adsm.com"
                     value={formData.email}
                     onChange={handleInputChange}
                     className={fieldErrors.email ? "border-red-500" : ""}
                     required
                     disabled={authState.isLoading}
+                    suppressHydrationWarning
                   />
                   {fieldErrors.email && (
                     <span className="text-sm text-red-500">
@@ -174,25 +172,6 @@ export function LoginForm({
                   )}
                 </div>
 
-                <div className="flex items-center space-x-2">
-                  <input
-                    id="rememberMe"
-                    name="rememberMe"
-                    type="checkbox"
-                    title="Remember me"
-                    checked={formData.rememberMe}
-                    onChange={(e) => setFormData((prev) => ({
-                      ...prev,
-                      rememberMe: e.target.checked,
-                    }))}
-                    disabled={authState.isLoading}
-                    className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
-                  />
-                  <Label htmlFor="rememberMe" className="text-sm text-gray-700">
-                    Remember me
-                  </Label>
-                </div>
-
                 <div className="flex flex-col gap-3">
                   <Button
                     type="submit"
@@ -204,15 +183,6 @@ export function LoginForm({
                       "Sign In"
                     )}
                   </Button>
-                </div>
-              </div>
-
-              <div className="mt-6 p-4 bg-gray-50 rounded-md">
-                <h4 className="text-sm font-medium text-gray-700 mb-2">
-                  Demo Credentials:
-                </h4>
-                <div className="text-xs text-gray-600 space-y-1">
-                  <div>Admin: admin@admin.com / admin123</div>
                 </div>
               </div>
             </form>

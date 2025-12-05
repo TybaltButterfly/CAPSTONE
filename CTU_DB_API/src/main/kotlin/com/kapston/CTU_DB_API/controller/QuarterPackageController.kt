@@ -1,14 +1,18 @@
 package com.kapston.CTU_DB_API.controller
 
+import com.kapston.CTU_DB_API.service.abstraction.AdviserService
 import com.kapston.CTU_DB_API.service.abstraction.QuarterPackageService
 import org.springframework.http.ResponseEntity
+import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.web.bind.annotation.*
 import java.util.*
 
 @RestController
 @RequestMapping("/api/quarter-packages")
+@PreAuthorize("hasRole('ADMIN') or hasRole('TEACHER') or hasRole('ADVISER')")
 class QuarterPackageController(
-    private val quarterPackageService: QuarterPackageService
+    private val quarterPackageService: QuarterPackageService,
+    private val adviserService: AdviserService
 ) {
 
     @GetMapping
@@ -66,6 +70,21 @@ class QuarterPackageController(
         @RequestParam status: String
     ): ResponseEntity<com.kapston.CTU_DB_API.domain.dto.response.QuarterPackageResponse> {
         val quarterPackage = quarterPackageService.updateQuarterPackageStatus(id, status)
+        return ResponseEntity.ok(quarterPackage)
+    }
+
+    @PostMapping("/{id}/forward-to-admin")
+    fun forwardQuarterPackageToAdmin(@PathVariable id: UUID): ResponseEntity<com.kapston.CTU_DB_API.domain.dto.response.QuarterPackageResponse> {
+        val quarterPackage = adviserService.forwardQuarterPackageToAdmin(id)
+        return ResponseEntity.ok(quarterPackage)
+    }
+
+    @PostMapping("/{id}/return")
+    fun returnQuarterPackage(
+        @PathVariable id: UUID,
+        @RequestBody remarks: String
+    ): ResponseEntity<com.kapston.CTU_DB_API.domain.dto.response.QuarterPackageResponse> {
+        val quarterPackage = quarterPackageService.returnQuarterPackage(id, remarks)
         return ResponseEntity.ok(quarterPackage)
     }
 

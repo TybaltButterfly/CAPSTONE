@@ -13,6 +13,7 @@ import { TableLoading } from "@/components/utils";
 
 // Subject interface extending BaseItem
 interface Subject extends BaseItem {
+  id: number | string;
   subjectCode: string;
   subjectName: string;
   uuid?: string; // Store the original UUID from API
@@ -98,7 +99,7 @@ export function ManageSubjectsComponent() {
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [deletingIds, setDeletingIds] = useState<Set<number>>(new Set());
+  const [deletingIds, setDeletingIds] = useState<Set<number | string>>(new Set());
 
   // Load subjects function - used for initial load and refresh
   const loadSubjects = async () => {
@@ -206,14 +207,14 @@ export function ManageSubjectsComponent() {
   };
 
   const handleEditSubject = async (
-    id: number,
+    id: number | string,
     subjectData: Partial<Subject>
   ) => {
     try {
       setError(null);
       
       // Find the current subject
-      const currentSubject = subjects.find((s) => s.id === id);
+      const currentSubject = subjects.find((s) => s.id == id);
       if (!currentSubject) {
         throw new Error("Subject not found in local state");
       }
@@ -272,7 +273,7 @@ export function ManageSubjectsComponent() {
     }
   };
 
-  const handleDeleteSubject = async (id: number) => {
+  const handleDeleteSubject = async (id: number | string) => {
     // Add to deleting set to show loading state
     setDeletingIds((prev) => new Set(prev).add(id));
 

@@ -1,3 +1,5 @@
+import { Quarter } from './api';
+
 export enum AttendanceStatus {
   PRESENT = "PRESENT",
   ABSENT = "ABSENT",
@@ -25,7 +27,7 @@ export interface CreateAttendanceRequest {
 
 export interface BulkAttendanceRequest {
   sectionId: string;
-  quarter: string;
+  quarter: Quarter;
   attendanceDate: string; // YYYY-MM-DD format
   attendanceRecords: {
     studentId: string;

@@ -1,3 +1,4 @@
+
 // DataTable removed (unused in this component)
 import { SectionCards } from "@/components/dashboard/section-cards";
 import {
@@ -44,7 +45,9 @@ import {
   SubjectsByGradeData,
   StudentsPerSectionData,
   TeacherLoadStatusData,
+  AdviserSummary,
 } from "@/types/api";
+import { useAuth } from "@/contexts/auth.context";
 
 // DashboardHomeProps removed (not used)
 
@@ -55,13 +58,13 @@ interface DashboardData {
     id: string;
     subject: string;
     grade: string;
-    teacher: string;
+    teacher: AdviserSummary;
     sections: number;
     students: number;
   }>;
   teacherLoadsOverview: Array<{
     id: string;
-    teacher: string;
+    teacher: AdviserSummary;
     subject: string;
     section: string;
     schedule: string;
@@ -71,7 +74,7 @@ interface DashboardData {
     id: string;
     section: string;
     grade: string;
-    adviser: unknown;
+    adviser: AdviserSummary;
     students: number;
     status: string;
   }>;
@@ -80,160 +83,7 @@ interface DashboardData {
   teacherLoadStatus: TeacherLoadStatusData[];
 }
 
-// Sample data for overview tables
-const subjectsOverview = [
-  {
-    id: 1,
-    subject: "Mathematics",
-    grade: "Grade 7",
-    teacher: "Dr. Maria Santos",
-    sections: 2,
-    students: 64,
-  },
-  {
-    id: 2,
-    subject: "English",
-    grade: "Grade 7",
-    teacher: "Prof. Juan Dela Cruz",
-    sections: 2,
-    students: 68,
-  },
-  {
-    id: 3,
-    subject: "Science",
-    grade: "Grade 8",
-    teacher: "Ms. Ana Rodriguez",
-    sections: 3,
-    students: 78,
-  },
-  {
-    id: 4,
-    subject: "Filipino",
-    grade: "Grade 8",
-    teacher: "Mr. Carlos Mendoza",
-    sections: 2,
-    students: 52,
-  },
-  {
-    id: 5,
-    subject: "Social Studies",
-    grade: "Grade 9",
-    teacher: "Dr. Elena Reyes",
-    sections: 1,
-    students: 35,
-  },
-];
 
-const teacherLoadsOverview = [
-  {
-    id: 1,
-    teacher: "Dr. Maria Santos",
-    subject: "Mathematics",
-    section: "Grade 7-A",
-    schedule: "8:00 AM - 9:00 AM",
-    status: "Assigned",
-  },
-  {
-    id: 2,
-    teacher: "Prof. Juan Dela Cruz",
-    subject: "English",
-    section: "Grade 7-B",
-    schedule: "9:00 AM - 10:00 AM",
-    status: "Assigned",
-  },
-  {
-    id: 3,
-    teacher: "Ms. Ana Rodriguez",
-    subject: "Science",
-    section: "Grade 8-A",
-    schedule: "10:00 AM - 11:00 AM",
-    status: "Pending",
-  },
-  {
-    id: 4,
-    teacher: "Mr. Carlos Mendoza",
-    subject: "Physical Education",
-    section: "Grade 9-A",
-    schedule: "2:00 PM - 3:00 PM",
-    status: "Assigned",
-  },
-  {
-    id: 5,
-    teacher: "Dr. Elena Reyes",
-    subject: "Social Studies",
-    section: "Grade 9-B",
-    schedule: "11:00 AM - 12:00 PM",
-    status: "Pending",
-  },
-];
-
-const sectionsOverview = [
-  {
-    id: 1,
-    section: "Grade 7-A",
-    adviser: "Dr. Maria Santos",
-    students: 32,
-    subjects: 8,
-    room: "Room 101",
-  },
-  {
-    id: 2,
-    section: "Grade 7-B",
-    adviser: "Prof. Juan Dela Cruz",
-    students: 35,
-    subjects: 8,
-    room: "Room 102",
-  },
-  {
-    id: 3,
-    section: "Grade 8-A",
-    adviser: "Ms. Ana Rodriguez",
-    students: 28,
-    subjects: 9,
-    room: "Room 201",
-  },
-  {
-    id: 4,
-    section: "Grade 8-B",
-    adviser: "Mr. Carlos Mendoza",
-    students: 30,
-    subjects: 9,
-    room: "Room 202",
-  },
-  {
-    id: 5,
-    section: "Grade 9-A",
-    adviser: "Dr. Elena Reyes",
-    students: 25,
-    subjects: 10,
-    room: "Room 301",
-  },
-];
-
-// Chart data with gradient colors
-const studentsPerSectionData = [
-  { name: "Grade 7-A", value: 32, fill: "url(#blueGradient)" },
-  { name: "Grade 7-B", value: 35, fill: "url(#greenGradient)" },
-  { name: "Grade 8-A", value: 28, fill: "url(#purpleGradient)" },
-  { name: "Grade 8-B", value: 30, fill: "url(#orangeGradient)" },
-  { name: "Grade 9-A", value: 25, fill: "url(#redGradient)" },
-];
-
-const subjectsPerGradeData = [
-  { grade: "Grade 7", subjects: 8 },
-  { grade: "Grade 8", subjects: 9 },
-  { grade: "Grade 9", subjects: 10 },
-  { grade: "Grade 10", subjects: 11 },
-];
-
-const teacherLoadStatusData = [
-  { month: "Jan", assigned: 45, pending: 12 },
-  { month: "Feb", assigned: 52, pending: 8 },
-  { month: "Mar", assigned: 48, pending: 15 },
-  { month: "Apr", assigned: 58, pending: 6 },
-  { month: "May", assigned: 62, pending: 4 },
-  { month: "Jun", assigned: 55, pending: 10 },
-];
 
 // Chart configurations
 const pieChartConfig: ChartConfig = {
@@ -256,8 +106,9 @@ const lineChartConfig: ChartConfig = {
     label: "Pending",
   },
 };
-
 export function DashboardHomeComponent() {
+  const { user, profile } = useAuth();
+  const role = user?.role;
   const [dashboardData, setDashboardData] = useState<DashboardData | null>(
     null
   );
@@ -269,105 +120,25 @@ export function DashboardHomeComponent() {
   // Fetch dashboard data on component mount
   useEffect(() => {
     const fetchDashboardData = async () => {
-      // Add timeout to prevent infinite loading
-      const timeoutId = setTimeout(() => {
-        console.warn("⚠️ Dashboard loading timeout reached, using dummy data");
-        setIsLoading(false);
-        setError("Loading timed out. Using cached data.");
-        // Use dummy data when timeout occurs
-        const dummyData: DashboardData = {
-          stats: {
-            totalStudents: 150,
-            totalTeachers: 12,
-            totalSections: 8,
-            totalSubjects: 25,
-            assignedLoads: 45,
-            pendingLoads: 8,
-          },
-          subjectsOverview: subjectsOverview.map((item) => ({
-            ...item,
-            id: item.id.toString(),
-          })),
-          teacherLoadsOverview: teacherLoadsOverview.map((item) => ({
-            ...item,
-            id: item.id.toString(),
-          })),
-          sectionsOverview: sectionsOverview.map((item) => ({
-            id: item.id.toString(),
-            section: item.section,
-            grade: item.section.includes("7")
-              ? "Grade 7"
-              : item.section.includes("8")
-              ? "Grade 8"
-              : "Grade 9",
-            adviser: item.adviser,
-            students: item.students,
-            status: "Active",
-          })),
-          subjectsByGrade: subjectsPerGradeData,
-          studentsPerSection: studentsPerSectionData,
-          teacherLoadStatus: teacherLoadStatusData,
-        };
-        setDashboardData(dummyData);
-      }, 15000); // 15 second timeout for dashboard
-
       try {
         setIsLoading(true);
         setError(null);
         console.log("🔄 Loading dashboard data...");
 
-        const apiData = await dashboardService.getAllDashboardData();
-
-        // Clear the timeout since we succeeded
-        clearTimeout(timeoutId);
+        const apiData = await dashboardService.getAllDashboardData(role, profile || undefined);
 
         setDashboardData(apiData);
         console.log("✅ Dashboard data loaded successfully");
       } catch (error) {
-        console.warn("API unavailable, using dummy data:", error);
-        // Use dummy data when API fails
-        const dummyData: DashboardData = {
-          stats: {
-            totalStudents: 150,
-            totalTeachers: 12,
-            totalSections: 8,
-            totalSubjects: 25,
-            assignedLoads: 45,
-            pendingLoads: 8,
-          },
-          subjectsOverview: subjectsOverview.map((item) => ({
-            ...item,
-            id: item.id.toString(),
-          })),
-          teacherLoadsOverview: teacherLoadsOverview.map((item) => ({
-            ...item,
-            id: item.id.toString(),
-          })),
-          sectionsOverview: sectionsOverview.map((item) => ({
-            id: item.id.toString(),
-            section: item.section,
-            grade: item.section.includes("7")
-              ? "Grade 7"
-              : item.section.includes("8")
-              ? "Grade 8"
-              : "Grade 9",
-            adviser: item.adviser,
-            students: item.students,
-            status: "Active",
-          })),
-          subjectsByGrade: subjectsPerGradeData,
-          studentsPerSection: studentsPerSectionData,
-          teacherLoadStatus: teacherLoadStatusData,
-        };
-        setDashboardData(dummyData);
-        setError(null); // Don't show error, just use dummy data
+        console.error("Failed to load dashboard data:", error);
+        setError("Failed to load dashboard data");
       } finally {
         setIsLoading(false);
       }
     };
 
     fetchDashboardData();
-  }, []);
+  }, [role, profile]);
 
   // Show loading state
   if (isLoading) {
@@ -526,8 +297,7 @@ export function DashboardHomeComponent() {
                       <TableHead>Section</TableHead>
                       <TableHead>Adviser</TableHead>
                       <TableHead>Students</TableHead>
-                      <TableHead>Subjects</TableHead>
-                      <TableHead>Room</TableHead>
+                      <TableHead>Status</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -538,9 +308,15 @@ export function DashboardHomeComponent() {
                         </TableCell>
                         <TableCell>{formatPerson(section.adviser)}</TableCell>
                         <TableCell>{section.students}</TableCell>
-                        <TableCell>8</TableCell>
                         <TableCell>
-                          Room {Math.floor(Math.random() * 300) + 100}
+                          <Badge
+                            variant={
+                              section.status === "ACTIVE"
+                                ? "default"
+                                : "secondary"
+                            }>
+                            {section.status}
+                          </Badge>
                         </TableCell>
                       </TableRow>
                     ))}
@@ -639,7 +415,7 @@ export function DashboardHomeComponent() {
                       </linearGradient>
                     </defs>
                     <Pie
-                      data={studentsPerSectionData}
+                      data={dashboardData.studentsPerSection}
                       cx="50%"
                       cy="50%"
                       labelLine={false}
@@ -647,7 +423,7 @@ export function DashboardHomeComponent() {
                       outerRadius="80%"
                       fill="#8884d8"
                       dataKey="value">
-                      {studentsPerSectionData.map((entry, index) => (
+                      {dashboardData.studentsPerSection.map((entry, index) => (
                         <Cell key={`cell-${index}`} fill={entry.fill} />
                       ))}
                     </Pie>
@@ -673,7 +449,7 @@ export function DashboardHomeComponent() {
                   config={barChartConfig}
                   className="h-[300px] sm:h-[400px] w-full">
                   <BarChart
-                    data={subjectsPerGradeData}
+                    data={dashboardData.subjectsByGrade}
                     width={400}
                     height={300}>
                     <defs>
@@ -714,7 +490,7 @@ export function DashboardHomeComponent() {
                 config={lineChartConfig}
                 className="h-[300px] sm:h-[400px] w-full">
                 <LineChart
-                  data={teacherLoadStatusData}
+                  data={dashboardData.teacherLoadStatus}
                   width={800}
                   height={300}>
                   <defs>

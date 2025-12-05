@@ -1,10 +1,10 @@
 // Usage examples for the dynamic Maintenance component
 import {
   Maintenance,
-  GradeMonitoringMaintenance,
   ReportsMaintenance,
   AttendanceMaintenance,
   SettingsMaintenance,
+  MonitorRecordsMaintenance,
 } from "@/components/MaintainancePage";
 
 // Example 1: Basic usage with default props
@@ -61,7 +61,7 @@ export function MaintenanceWithCustomContent() {
 export function PreConfiguredExamples() {
   return (
     <div className="space-y-8">
-      <GradeMonitoringMaintenance />
+      <MonitorRecordsMaintenance />
       <ReportsMaintenance />
       <AttendanceMaintenance />
       <SettingsMaintenance />

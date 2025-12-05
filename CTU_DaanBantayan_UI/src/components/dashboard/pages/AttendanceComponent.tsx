@@ -17,11 +17,11 @@ import { enrollmentService, EnrolledStudentResponse } from "@/services/enrollmen
 import { AttendanceStatus, AttendanceRecord, BulkAttendanceRequest } from "@/types/attendance";
 import { ScheduleResponse, Quarter } from "@/types/api";
 import { useAuth } from "@/contexts/auth.context";
+import { useSettings } from "@/contexts/settings.context";
 import { toast } from "sonner";
 
 interface AttendanceComponentProps {
   selectedSchedule: ScheduleResponse | null;
-  selectedQuarter?: Quarter;
 }
 
 interface StudentAttendance {
@@ -31,8 +31,9 @@ interface StudentAttendance {
   existingRecord?: AttendanceRecord;
 }
 
-export default function AttendanceComponent({ selectedSchedule, selectedQuarter }: AttendanceComponentProps) {
+export default function AttendanceComponent({ selectedSchedule }: AttendanceComponentProps) {
   const { user } = useAuth();
+  const { activeQuarter } = useSettings();
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
   const [students, setStudents] = useState<StudentAttendance[]>([]);
   const [loading, setLoading] = useState(false);
@@ -113,16 +114,8 @@ export default function AttendanceComponent({ selectedSchedule, selectedQuarter 
     );
   };
 
-  const getCurrentQuarter = (date: Date): string => {
-    const month = date.getMonth() + 1; // getMonth() returns 0-11
-    if (month >= 1 && month <= 3) return "Q1";
-    if (month >= 4 && month <= 6) return "Q2";
-    if (month >= 7 && month <= 9) return "Q3";
-    return "Q4";
-  };
-
   const handleSaveAttendance = async () => {
-    if (!selectedSchedule?.section.id || !selectedDate) return;
+    if (!selectedSchedule?.section.id || !selectedDate || !activeQuarter) return;
 
     // Prevent future date attendance marking
     const today = new Date();
@@ -138,7 +131,7 @@ export default function AttendanceComponent({ selectedSchedule, selectedQuarter 
     try {
       setSaving(true);
       const dateStr = format(selectedDate, "yyyy-MM-dd");
-      const currentQuarter = getCurrentQuarter(selectedDate);
+      const currentQuarter = activeQuarter.activeQuarter;
 
       const attendanceRecords = students.map(student => ({
         studentId: student.studentId,

@@ -21,6 +21,7 @@ import com.kapston.CTU_DB_API.service.abstraction.ProfileService
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import java.time.LocalDateTime
 import java.util.UUID
 
 @Service
@@ -47,7 +48,7 @@ class ClassEnrollmentServiceImplementation(
                 val enrollment = row[0] as ClassEnrollmentEntity
                 val profile = row[1] as ProfileEntity
 
-                EnrolledStudentResponse(
+                EnrolledStudentResponse.fromEntity(
                     enrollmentId = enrollment.id!!,
                     studentId = enrollment.student.id!!,
                     studentName = "${profile.firstName} ${profile.lastName}",
@@ -97,16 +98,32 @@ class ClassEnrollmentServiceImplementation(
             val profile = row[1] as ProfileEntity
             val currentSectionId = row[2] as? UUID
             val currentSectionName = row[3] as? String
+            val sectionGradeLevel = row[4] as? String
+            val enrolledAt = row[5] as? LocalDateTime
+            val schoolYear = row[6] as? String
+            val quarter = row[7] as? com.kapston.CTU_DB_API.domain.Enums.Quarter
 
-            StudentWithEnrollmentResponse(
+            val effectiveGradeLevel = when {
+                currentSectionId != null -> sectionGradeLevel ?: profile.gradeLevel ?: ""
+                else -> {
+                    // For unassigned students, try to get their last enrolled grade level first
+                    val lastGrade = classEnrollmentRepository.findLastEnrolledGradeLevel(user.id!!)
+                    lastGrade ?: profile.gradeLevel ?: ""
+                }
+            }
+
+            StudentWithEnrollmentResponse.fromEntity(
                 studentId = user.id!!,
                 studentName = "${profile.firstName} ${profile.lastName}",
                 email = user.email,
-                gradeLevel = profile.gradeLevel ?: "",
+                gradeLevel = effectiveGradeLevel,
                 currentSectionId = currentSectionId,
                 currentSectionName = currentSectionName,
                 parentName = profile.parentName,
-                parentContact = profile.parentContact
+                parentContact = profile.parentContact,
+                enrolledAt = enrolledAt,
+                schoolYear = schoolYear,
+                quarter = quarter
             )
         }
     }
@@ -115,11 +132,12 @@ class ClassEnrollmentServiceImplementation(
     override fun assignStudentToSection(request: EnrollmentRequest): String {
         logger.info("Assigning student ${request.studentId} to section ${request.sectionId}")
 
-        // Verify student exists and is active
+        // Verify student exists and is active or has pending profile
         val student = userRepository.findById(request.studentId)
             .orElseThrow { StudentNotFoundException("Student not found with id: ${request.studentId}") }
 
-        if (student.status != com.kapston.CTU_DB_API.domain.Enums.StatusEnum.ACTIVE) {
+        if (student.status != com.kapston.CTU_DB_API.domain.Enums.StatusEnum.ACTIVE &&
+            student.status != com.kapston.CTU_DB_API.domain.Enums.StatusEnum.PENDING_PROFILE) {
             throw StudentNotFoundException("Student is not active")
         }
 
@@ -147,22 +165,24 @@ class ClassEnrollmentServiceImplementation(
 
         classEnrollmentRepository.save(enrollment)
 
-        val profile = student.profile ?: throw IllegalStateException("Student profile missing")
-        val updatedProfile = ProfileEntity(
-            id = profile.id,
-            userEntity = profile.userEntity,
-            firstName = profile.firstName,
-            lastName = profile.lastName,
-            middleName = profile.middleName,
-            gradeLevel = section.gradeLevel,
-            gender = profile.gender,
-            birthDate = profile.birthDate,
-            contactNumber = profile.contactNumber,
-            address = profile.address,
-            parentName = profile.parentName,
-            parentContact = profile.parentContact
-        )
-        profileService.saveOrUpdate(updatedProfile)
+        // Update profile grade level if profile exists (created on first login)
+        student.profile?.let { profile ->
+            val updatedProfile = ProfileEntity(
+                id = profile.id,
+                userEntity = profile.userEntity,
+                firstName = profile.firstName,
+                lastName = profile.lastName,
+                middleName = profile.middleName,
+                gradeLevel = section.gradeLevel,
+                gender = profile.gender,
+                birthDate = profile.birthDate,
+                contactNumber = profile.contactNumber,
+                address = profile.address,
+                parentName = profile.parentName,
+                parentContact = profile.parentContact
+            )
+            profileService.saveOrUpdate(updatedProfile)
+        }
 
         logger.info("Successfully assigned student ${request.studentId} to section ${request.sectionId}")
         return "Student successfully assigned to section"
@@ -172,11 +192,12 @@ class ClassEnrollmentServiceImplementation(
     override fun moveStudentToSection(request: MoveStudentRequest): String {
         logger.info("Moving student ${request.studentId} to section ${request.newSectionId}")
 
-        // Verify student exists and is active
+        // Verify student exists and is active or has pending profile
         val student = userRepository.findById(request.studentId)
             .orElseThrow { StudentNotFoundException("Student not found with id: ${request.studentId}") }
 
-        if (student.status != com.kapston.CTU_DB_API.domain.Enums.StatusEnum.ACTIVE) {
+        if (student.status != com.kapston.CTU_DB_API.domain.Enums.StatusEnum.ACTIVE &&
+            student.status != com.kapston.CTU_DB_API.domain.Enums.StatusEnum.PENDING_PROFILE) {
             throw StudentNotFoundException("Student is not active")
         }
 
@@ -206,22 +227,24 @@ class ClassEnrollmentServiceImplementation(
 
         classEnrollmentRepository.save(enrollment)
 
-        val profile = student.profile ?: throw IllegalStateException("Student profile missing")
-        val updatedProfile = ProfileEntity(
-            id = profile.id,
-            userEntity = profile.userEntity,
-            firstName = profile.firstName,
-            lastName = profile.lastName,
-            middleName = profile.middleName,
-            gradeLevel = newSection.gradeLevel,
-            gender = profile.gender,
-            birthDate = profile.birthDate,
-            contactNumber = profile.contactNumber,
-            address = profile.address,
-            parentName = profile.parentName,
-            parentContact = profile.parentContact
-        )
-        profileService.saveOrUpdate(updatedProfile)
+        // Update profile grade level if profile exists (created on first login)
+        student.profile?.let { profile ->
+            val updatedProfile = ProfileEntity(
+                id = profile.id,
+                userEntity = profile.userEntity,
+                firstName = profile.firstName,
+                lastName = profile.lastName,
+                middleName = profile.middleName,
+                gradeLevel = newSection.gradeLevel,
+                gender = profile.gender,
+                birthDate = profile.birthDate,
+                contactNumber = profile.contactNumber,
+                address = profile.address,
+                parentName = profile.parentName,
+                parentContact = profile.parentContact
+            )
+            profileService.saveOrUpdate(updatedProfile)
+        }
 
         logger.info("Successfully moved student ${request.studentId} to section ${request.newSectionId}")
         return "Student successfully moved to new section"
@@ -261,5 +284,41 @@ class ClassEnrollmentServiceImplementation(
 
         logger.info("Successfully removed student $studentId from section $sectionId")
         return "Student successfully removed from section"
+    }
+
+    override fun getEnrollmentCountForSection(sectionId: UUID): Int {
+        logger.info("Getting enrollment count for section: $sectionId")
+
+        // Verify section exists
+        sectionRepository.findById(sectionId)
+            .orElseThrow { SectionNotFoundException("Section not found with id: $sectionId") }
+
+        return classEnrollmentRepository.countBySectionId(sectionId).toInt()
+    }
+
+    @Transactional
+    override fun removeStudentFromAllSections(studentId: UUID) {
+        logger.info("Removing student $studentId from all sections")
+
+        // Verify student exists
+        userRepository.findById(studentId)
+            .orElseThrow { StudentNotFoundException("Student not found with id: $studentId") }
+
+        // Remove all enrollments for this student
+        val enrollments = classEnrollmentRepository.findByStudentId(studentId)
+        if (enrollments.isNotEmpty()) {
+            classEnrollmentRepository.deleteAll(enrollments)
+            logger.info("Removed ${enrollments.size} enrollment(s) for student $studentId")
+        }
+    }
+
+    override fun getEnrollmentsBySection(sectionId: UUID): List<ClassEnrollmentEntity> {
+        logger.info("Getting all enrollments for section: $sectionId")
+
+        // Verify section exists
+        sectionRepository.findById(sectionId)
+            .orElseThrow { SectionNotFoundException("Section not found with id: $sectionId") }
+
+        return classEnrollmentRepository.findBySectionId(sectionId)
     }
 }

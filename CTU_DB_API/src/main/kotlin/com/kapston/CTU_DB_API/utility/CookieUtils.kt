@@ -9,21 +9,43 @@ class CookieUtils(
     @Value("\${cookie.max-age-seconds}") private val cookieMaxAge: Int
 ) {
 
+    // ✅ Access token cookie
     fun createJwtCookie(token: String): Cookie {
-        val cookie = Cookie("jwt", token)
-        cookie.isHttpOnly = true
-        cookie.secure = true
-        cookie.path = "/"
-        cookie.maxAge = cookieMaxAge
-        return cookie
+        return Cookie("jwt", token).apply {
+            isHttpOnly = true
+            secure = false // false for localhost development
+            path = "/"
+            maxAge = cookieMaxAge
+        }
     }
 
+    // ✅ Expire access token cookie
     fun createExpiredJwtCookie(): Cookie {
-        val cookie = Cookie("jwt", "")
-        cookie.isHttpOnly = true
-        cookie.secure = true
-        cookie.path = "/"
-        cookie.maxAge = 0
-        return cookie
+        return Cookie("jwt", "").apply {
+            isHttpOnly = true
+            secure = false
+            path = "/"
+            maxAge = 0
+        }
+    }
+
+    // ✅ Refresh token cookie
+    fun createRefreshCookie(token: String): Cookie {
+        return Cookie("refresh_token", token).apply {
+            isHttpOnly = true
+            secure = false
+            path = "/"
+            maxAge = cookieMaxAge * 7 // longer validity for refresh token (e.g., 7 days)
+        }
+    }
+
+    // ✅ Expire refresh token cookie
+    fun createExpiredRefreshCookie(): Cookie {
+        return Cookie("refresh_token", "").apply {
+            isHttpOnly = true
+            secure = false
+            path = "/"
+            maxAge = 0
+        }
     }
 }

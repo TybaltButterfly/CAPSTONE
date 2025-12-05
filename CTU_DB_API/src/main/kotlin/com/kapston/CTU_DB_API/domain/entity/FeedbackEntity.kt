@@ -26,6 +26,12 @@ class FeedbackEntity(
     @Column(nullable = false, columnDefinition = "TEXT")
     var feedback: String,
 
+    @Column(name = "student_response", columnDefinition = "TEXT")
+    var studentResponse: String? = null,
+
+    @Column(name = "response_reviewed", nullable = false)
+    var responseReviewed: Boolean = false,
+
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     val id: UUID? = null,

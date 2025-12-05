@@ -132,79 +132,9 @@ export function ManageSectionsComponent() {
           console.log("🔍 Adviser field type:", typeof apiSection.adviser);
           console.log("🔍 Adviser field value:", apiSection.adviser);
 
-          // Handle adviser field - could be string or object
-          let adviserName = "No adviser assigned";
-          let adviserId = apiSection.id; // Default to section ID
-
-          try {
-            if (typeof apiSection.adviser === "string") {
-              adviserName = apiSection.adviser;
-              console.log("✅ Adviser is string:", adviserName);
-            } else if (
-              apiSection.adviser &&
-              typeof apiSection.adviser === "object" &&
-              !Array.isArray(apiSection.adviser)
-            ) {
-              // If adviser is an object, try to extract name and id
-              const adviserObj = apiSection.adviser as AdviserSummary;
-
-              // Handle different object structures
-              if (adviserObj.firstName && adviserObj.lastName) {
-                // Structure: {firstName, lastName, ...}
-                adviserName =
-                  `${adviserObj.firstName} ${adviserObj.lastName}`.trim();
-                adviserId = adviserObj.id || apiSection.id;
-                console.log(
-                  "✅ Adviser object with firstName/lastName, constructed name:",
-                  adviserName
-                );
-              } else if (adviserObj.name) {
-                // Structure: {name, ...}
-                adviserName = adviserObj.name;
-                adviserId = adviserObj.id || apiSection.id;
-                console.log(
-                  "✅ Adviser object with name property:",
-                  adviserName
-                );
-              } else if (adviserObj.fullName) {
-                // Structure: {fullName, ...}
-                adviserName = adviserObj.fullName;
-                adviserId = adviserObj.id || apiSection.id;
-                console.log(
-                  "✅ Adviser object with fullName property:",
-                  adviserName
-                );
-              } else {
-                console.log(
-                  "❌ Adviser object doesn't have expected name properties:",
-                  adviserObj
-                );
-                adviserName = "No Adviser Assigned";
-              }
-            } else {
-              console.log(
-                "❌ Adviser field is neither string nor valid object:",
-                apiSection.adviser
-              );
-              adviserName = "No Adviser Assigned";
-            }
-          } catch (error) {
-            console.error("🚨 Error processing adviser field:", error);
-            adviserName = "No Adviser Assigned";
-          }
-
-          // Final safeguard: ensure adviserName is always a string
-          if (
-            typeof adviserName !== "string" ||
-            adviserName === "[object Object]"
-          ) {
-            console.error("🚨 CRITICAL: adviserName is not a valid string!", {
-              adviserName,
-              type: typeof adviserName,
-              adviserField: apiSection.adviser,
-            });
-            adviserName = "No Adviser Assigned";
-          }
+          // Handle adviser name from API response
+          let adviserName = apiSection.adviserName || "No adviser assigned";
+          let adviserId = apiSection.adviserId || apiSection.id; // Use adviserId if available, otherwise section ID
 
           const transformedSection = {
             id: parseInt(apiSection.id) || Math.random(),
@@ -274,7 +204,7 @@ export function ManageSectionsComponent() {
       const newSectionData = {
         name: section.sectionName as string,
         gradeLevel: section.gradeLevel as string,
-        adviser: adviserName,
+        adviser: section.adviserId as string,
       };
 
       console.log("📤 Sending to API:", newSectionData);
@@ -325,12 +255,9 @@ export function ManageSectionsComponent() {
       }
 
       const updateData = {
-        id: currentSection.apiId || currentSection.id.toString(), // Use the API string ID
         name: sectionData.sectionName || currentSection.sectionName,
         gradeLevel: sectionData.gradeLevel || currentSection.gradeLevel,
-        adviser: adviserName,
-        createdAt: new Date().toISOString().slice(0, 19),
-        updatedAt: new Date().toISOString().slice(0, 19),
+        adviser: sectionData.adviserId || currentSection.adviserId,
       };
 
       console.log("📤 Sending update data to API:", updateData);

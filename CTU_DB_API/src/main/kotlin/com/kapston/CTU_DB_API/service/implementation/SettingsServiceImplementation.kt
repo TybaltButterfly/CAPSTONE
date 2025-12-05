@@ -1,7 +1,12 @@
 package com.kapston.CTU_DB_API.service.implementation
 
+import com.kapston.CTU_DB_API.model.SchoolYearQuarterDto
+import com.kapston.CTU_DB_API.model.toDto
 import com.kapston.CTU_DB_API.domain.entity.SchoolProfileEntity
+import com.kapston.CTU_DB_API.domain.entity.SchoolYearEntity
 import com.kapston.CTU_DB_API.controller.WebSocketController
+import com.kapston.CTU_DB_API.exception.QuarterActivationException
+import com.kapston.CTU_DB_API.exception.QuarterNotFoundException
 import com.kapston.CTU_DB_API.model.*
 import com.kapston.CTU_DB_API.repository.*
 import com.kapston.CTU_DB_API.service.abstraction.SettingsService
@@ -14,7 +19,7 @@ import java.time.LocalDateTime
 @Service
 class SettingsServiceImplementation(
     private val schoolYearRepo: SchoolYearRepository,
-    private val schoolYearQuarterRepo: SchoolYearQuarterRepository,
+    private val settingsRepository: SettingsRepository,
     private val schoolProfileRepo: SchoolProfileRepository,
     private val securitySettingsRepo: SecuritySettingsRepository,
     private val notificationTemplateRepo: NotificationTemplateRepository,
@@ -26,29 +31,37 @@ class SettingsServiceImplementation(
         private val logger: Logger = LoggerFactory.getLogger(SettingsServiceImplementation::class.java)
     }
 
+    // -------------------------
     // School Year Management
-    override fun getActiveSchoolYear(): SchoolYear? = schoolYearRepo.findByIsActive(true)
+    // -------------------------
+    override fun getActiveSchoolYear(): SchoolYearEntity? = schoolYearRepo.findByIsActive(true)
 
-    override fun getAllSchoolYears(): List<SchoolYear> = schoolYearRepo.findAll()
+    override fun getAllSchoolYears(): List<SchoolYearEntity> = schoolYearRepo.findAll()
+
 
     @Transactional
-    override fun createSchoolYear(schoolYear: SchoolYear): SchoolYear {
+    override fun createSchoolYear(schoolYear: SchoolYearEntity): SchoolYearEntity {
+        val start = schoolYear.startDate ?: throw IllegalArgumentException("Start date cannot be null")
+        val end = schoolYear.endDate ?: throw IllegalArgumentException("End date cannot be null")
+
         // Validate school year dates
-        if (schoolYear.endDate.isBefore(schoolYear.startDate)) {
+        if (end.isBefore(start)) {
             throw IllegalArgumentException("End date must be after start date")
         }
-        if (schoolYear.endDate.year != schoolYear.startDate.year + 1) {
+        if (end.year != start.year + 1) {
             throw IllegalArgumentException("School year must span exactly one academic year (e.g., 2024-2025)")
         }
 
         // Check for overlapping school years with more precise validation
         val overlappingYears = schoolYearRepo.findAll().filter { existing ->
-            !existing.isArchived &&
-            ((schoolYear.startDate.isBefore(existing.endDate) && schoolYear.endDate.isAfter(existing.startDate)) ||
-             (existing.startDate.isBefore(schoolYear.endDate) && existing.endDate.isAfter(schoolYear.startDate)))
+            val existingStart = existing.startDate
+            val existingEnd = existing.endDate
+            !existing.isArchived && existingStart != null && existingEnd != null &&
+            ((start.isBefore(existingEnd) && end.isAfter(existingStart)) ||
+             (existingStart.isBefore(end) && existingEnd.isAfter(start)))
         }
         if (overlappingYears.isNotEmpty()) {
-            throw IllegalArgumentException("School year dates overlap with existing school year(s): ${overlappingYears.joinToString { "${it.startDate.year}-${it.endDate.year}" }}. Please choose different dates.")
+            throw IllegalArgumentException("School year dates overlap with existing school year(s): ${overlappingYears.joinToString { "${it.startDate?.year?.toString() ?: "N/A"}-${it.endDate?.year?.toString() ?: "N/A"}" }}. Please choose different dates.")
         }
 
         // Ensure only one active school year at a time
@@ -56,43 +69,50 @@ class SettingsServiceImplementation(
             val currentActive = schoolYearRepo.findByIsActive(true)
             if (currentActive != null) {
                 schoolYearRepo.save(currentActive.copy(isActive = false))
-                logger.info("Deactivated previous active school year: ${currentActive.startDate.year}-${currentActive.endDate.year}")
+                logger.info("Deactivated previous active school year: ${currentActive.startDate?.year?.toString() ?: "N/A"}-${currentActive.endDate?.year?.toString() ?: "N/A"}")
             }
 
-            // Deactivate any active quarters when activating a new school year
-            val activeQuarters = schoolYearQuarterRepo.findByStatus(QuarterStatus.ACTIVE)
-            if (activeQuarters.isNotEmpty()) {
-                activeQuarters.forEach { quarter ->
-                    schoolYearQuarterRepo.save(quarter.copy(status = QuarterStatus.CLOSED, updatedAt = LocalDateTime.now()))
-                }
-                logger.info("Closed ${activeQuarters.size} active quarters due to school year activation")
+            // Deactivate any active quarter (settingsRepository supports findActiveQuarter)
+            settingsRepository.findActiveQuarter()?.let { activeQuarter ->
+                settingsRepository.saveQuarter(activeQuarter.copy(
+                    status = QuarterStatus.CLOSED,
+                    updatedAt = LocalDateTime.now()
+                ))
+                logger.info("Closed active quarter (id=${activeQuarter.id}) due to school year activation")
             }
         }
 
-        val savedSchoolYear = schoolYearRepo.save(schoolYear)
-        logger.info("Created school year: ${savedSchoolYear.startDate.year}-${savedSchoolYear.endDate.year}, active: ${savedSchoolYear.isActive}")
+        val schoolYearWithYearRange = schoolYear.copy(
+            yearRange = "${start.year}-${end.year}"
+        )
+
+        val savedSchoolYear = schoolYearRepo.save(schoolYearWithYearRange)
+        logger.info("Created school year: ${savedSchoolYear.yearRange}, active: ${savedSchoolYear.isActive}")
         return savedSchoolYear
     }
 
     @Transactional
-    override fun activateSchoolYear(id: Long): SchoolYear {
+    override fun activateSchoolYear(id: Long): SchoolYearEntity {
         val schoolYear = schoolYearRepo.findById(id).orElseThrow { RuntimeException("School year not found with id: $id") }
         if (schoolYear.isArchived) {
             throw IllegalArgumentException("Cannot activate an archived school year")
         }
+
         // Deactivate current active year if any
         schoolYearRepo.findByIsActive(true)?.let {
             schoolYearRepo.save(it.copy(isActive = false))
         }
-        // Also deactivate any active quarters when activating a new school year
-        schoolYearQuarterRepo.findByStatus(QuarterStatus.ACTIVE).forEach { quarter ->
-            schoolYearQuarterRepo.save(quarter.copy(status = QuarterStatus.CLOSED, updatedAt = LocalDateTime.now()))
+
+        // Close any currently active quarter via settingsRepository
+        settingsRepository.findActiveQuarter()?.let { activeQuarter ->
+            settingsRepository.saveQuarter(activeQuarter.copy(status = QuarterStatus.CLOSED, updatedAt = LocalDateTime.now()))
         }
+
         return schoolYearRepo.save(schoolYear.copy(isActive = true))
     }
 
     @Transactional
-    override fun archiveSchoolYear(id: Long): SchoolYear {
+    override fun archiveSchoolYear(id: Long): SchoolYearEntity {
         val schoolYear = schoolYearRepo.findById(id).orElseThrow { RuntimeException("School year not found with id: $id") }
         return schoolYearRepo.save(schoolYear.copy(
             isArchived = !schoolYear.isArchived,
@@ -102,109 +122,147 @@ class SettingsServiceImplementation(
 
     override fun deleteSchoolYear(id: Long) = schoolYearRepo.deleteById(id)
 
-    // School Year Quarter Management
-    override fun getActiveQuarter(): SchoolYearQuarter? = schoolYearQuarterRepo.findFirstByStatusOrderByCreatedAtDesc(QuarterStatus.ACTIVE)
+    // -------------------------
+    // School Year Quarter Management (use settingsRepository)
+    // -------------------------
+    override fun getActiveQuarter(): SchoolYearQuarter? =
+        settingsRepository.findActiveQuarter()
 
-    override fun getQuartersBySchoolYear(schoolYearId: Long): List<SchoolYearQuarterDto> = schoolYearQuarterRepo.findQuartersAsDtoBySchoolYearId(schoolYearId)
+    override fun getQuartersBySchoolYear(schoolYearId: Long): List<SchoolYearQuarterDto> {
+        val schoolYear = schoolYearRepo.findById(schoolYearId)
+            .orElseThrow { RuntimeException("School year not found with id: $schoolYearId") }
+
+        // settingsRepository returns DTOs for this method (per your interface)
+        return settingsRepository.findQuartersBySchoolYear(schoolYearId)
+    }
 
     @Transactional
     override fun createQuarter(quarter: SchoolYearQuarter): SchoolYearQuarter {
-        logger.info("Creating quarter: ${quarter.quarter} for school year ID: ${quarter.schoolYear.id}")
+        val schoolYearId = quarter.schoolYear?.id ?: throw QuarterActivationException("School year is required")
+        val schoolYear = schoolYearRepo.findById(schoolYearId)
+            .orElseThrow { QuarterNotFoundException("School year with id $schoolYearId not found") }
 
-        // Load the full school year entity from database to ensure data integrity
-        val schoolYear = schoolYearRepo.findById(quarter.schoolYear.id)
-            .orElseThrow { IllegalArgumentException("School year with id ${quarter.schoolYear.id} not found") }
+        // Ensure start and end dates are non-null
+        val start = quarter.startDate ?: throw QuarterActivationException("Start date cannot be null")
+        val end = quarter.endDate ?: throw QuarterActivationException("End date cannot be null")
+        require(end.isAfter(start)) { throw QuarterActivationException("End date must be after start date") }
 
-        logger.debug("Loaded school year: ${schoolYear.startDate.year}-${schoolYear.endDate.year}")
+        // Ensure no duplicate quarter for the same school year
+        val exists = settingsRepository.findQuartersBySchoolYear(schoolYear.id)
+            .any { it.quarter == quarter.quarter }
+        require(!exists) { throw QuarterActivationException("Quarter ${quarter.quarter} already exists for this school year") }
 
-        // Validate quarter dates
-        if (quarter.endDate.isBefore(quarter.startDate)) {
-            throw IllegalArgumentException("End date must be after start date")
-        }
-
-        // Validate custom months if provided
-        if (quarter.customMonths.isNotEmpty()) {
-            if (quarter.customMonths.any { it !in 1..12 }) {
-                throw IllegalArgumentException("Custom months must be between 1 and 12")
-            }
-            // Check for overlapping custom months within the same school year
-            val schoolYearQuarters = schoolYearQuarterRepo.findBySchoolYearId(schoolYear.id)
-            val overlappingMonths = schoolYearQuarters.flatMap { it.customMonths }.intersect(quarter.customMonths)
-            if (overlappingMonths.isNotEmpty()) {
-                throw IllegalArgumentException("Custom months ${overlappingMonths.joinToString()} are already assigned to another quarter in this school year")
-            }
-        }
-
-        // Ensure no duplicate quarters for the same school year
-        val existing = schoolYearQuarterRepo.findBySchoolYearIdAndQuarter(schoolYear.id, quarter.quarter)
-        if (existing != null) {
-            throw IllegalArgumentException("Quarter ${quarter.quarter} already exists for this school year")
-        }
-
-        // Create the quarter with the properly loaded school year
         val quarterToCreate = quarter.copy(schoolYear = schoolYear)
-        val savedQuarter = schoolYearQuarterRepo.save(quarterToCreate)
-
-        logger.info("Successfully created quarter: ${savedQuarter.quarter} with ID: ${savedQuarter.id}")
-        return savedQuarter
+        return settingsRepository.saveQuarter(quarterToCreate)
     }
 
     @Transactional
     override fun activateQuarter(id: Long): SchoolYearQuarter {
-        val quarter = schoolYearQuarterRepo.findById(id).orElseThrow { RuntimeException("Quarter not found with id: $id") }
+        logger.info("🔎 Activating quarter with ID: $id")
 
-        // Deactivate current active quarter if any
-        schoolYearQuarterRepo.findByStatus(QuarterStatus.ACTIVE).forEach {
-            schoolYearQuarterRepo.save(it.copy(status = QuarterStatus.CLOSED, updatedAt = LocalDateTime.now()))
+        val quarterEntity = settingsRepository.findQuarterEntityById(id)
+            ?: throw QuarterNotFoundException("Quarter not found with id: $id")
+
+        // Close the previously active quarter safely
+        settingsRepository.findActiveQuarterEntity()?.let { active ->
+            logger.info("🛑 Closing active quarter: ${active.id}")
+            settingsRepository.saveQuarter(
+                active.copy(
+                    status = QuarterStatus.CLOSED,
+                    updatedAt = LocalDateTime.now()
+                )
+            )
         }
 
-        val updatedQuarter = schoolYearQuarterRepo.save(quarter.copy(status = QuarterStatus.ACTIVE, updatedAt = LocalDateTime.now()))
+        logger.info("✅ Setting quarter $id to ACTIVE")
 
-        // Broadcast the update via WebSocket
-        webSocketController?.broadcastQuarterUpdate(updatedQuarter)
+        val updated = settingsRepository.saveQuarter(
+            quarterEntity.copy(
+                status = QuarterStatus.ACTIVE,
+                updatedAt = LocalDateTime.now()
+            )
+        )
 
-        return updatedQuarter
+        // Broadcast safely
+        webSocketController?.broadcastQuarterUpdate(updated)
+
+        return updated
     }
 
     @Transactional
     override fun closeQuarter(id: Long): SchoolYearQuarter {
-        val quarter = schoolYearQuarterRepo.findById(id).orElseThrow { RuntimeException("Quarter not found with id: $id") }
-        return schoolYearQuarterRepo.save(quarter.copy(status = QuarterStatus.CLOSED, updatedAt = LocalDateTime.now()))
+        val quarter = settingsRepository.findQuarterById(id)
+            ?: throw QuarterNotFoundException("Quarter not found with id: $id")
+
+        val closedQuarter = settingsRepository.saveQuarter(
+            quarter.copy(status = QuarterStatus.CLOSED, updatedAt = LocalDateTime.now())
+        )
+
+        // Broadcast if it was active
+        if (quarter.status == QuarterStatus.ACTIVE) {
+            webSocketController?.broadcastQuarterUpdate(closedQuarter)
+        }
+
+        return closedQuarter
+    }
+
+    @Transactional
+    override fun updateQuarter(id: Long, quarter: SchoolYearQuarter): SchoolYearQuarter {
+        val existingQuarter = settingsRepository.findQuarterById(id)
+            ?: throw QuarterNotFoundException("Quarter not found with id: $id")
+
+        val start = quarter.startDate ?: throw QuarterActivationException("Start date cannot be null")
+        val end = quarter.endDate ?: throw QuarterActivationException("End date cannot be null")
+        require(start < end) { throw QuarterActivationException("Start date must be before end date") }
+
+        val schoolYearId = quarter.schoolYear?.id ?: throw QuarterActivationException("School year is required")
+        val otherQuarters = settingsRepository.findQuartersBySchoolYear(schoolYearId)
+            .filter { it.id != id }
+
+        if (otherQuarters.any { it.quarter == quarter.quarter }) {
+            throw QuarterActivationException("Quarter ${quarter.quarter} already exists for this school year")
+        }
+
+        if (otherQuarters.any { start <= it.endDate && end >= it.startDate }) {
+            throw QuarterActivationException("Quarter dates overlap with existing quarters in this school year")
+        }
+
+        return settingsRepository.saveQuarter(existingQuarter.copy(
+            quarter = quarter.quarter,
+            startDate = start,
+            endDate = end,
+            status = quarter.status,
+            updatedAt = LocalDateTime.now()
+        ))
+    }
+
+    @Transactional
+    override fun deleteQuarter(id: Long) {
+        val quarter = settingsRepository.findQuarterById(id)
+            ?: throw QuarterNotFoundException("Quarter not found with id: $id")
+
+        if (quarter.status != QuarterStatus.UPCOMING) {
+            throw QuarterActivationException("Only UPCOMING quarters can be deleted")
+        }
+
+        settingsRepository.deleteQuarter(id)
     }
 
     @Transactional
     override fun updateQuarterStatus(id: Long, status: QuarterStatus): SchoolYearQuarter {
-        val quarter = schoolYearQuarterRepo.findById(id).orElseThrow { RuntimeException("Quarter not found with id: $id") }
+        val quarter = settingsRepository.findQuarterById(id)
+            ?: throw RuntimeException("Quarter not found with id: $id")
 
         if (status == QuarterStatus.ACTIVE) {
-            // Deactivate current active quarter if any
-            schoolYearQuarterRepo.findByStatus(QuarterStatus.ACTIVE).forEach {
-                schoolYearQuarterRepo.save(it.copy(status = QuarterStatus.CLOSED, updatedAt = LocalDateTime.now()))
+            settingsRepository.findActiveQuarter()?.let { active ->
+                settingsRepository.saveQuarter(active.copy(status = QuarterStatus.CLOSED, updatedAt = LocalDateTime.now()))
             }
         }
 
-        return schoolYearQuarterRepo.save(quarter.copy(status = status, updatedAt = LocalDateTime.now()))
-    }
+        val updatedQuarter = settingsRepository.saveQuarter(
+            quarter.copy(status = status, updatedAt = LocalDateTime.now())
+        )
 
-    @Transactional
-    override fun updateQuarterMonths(id: Long, customMonths: Set<Int>): SchoolYearQuarter {
-        val quarter = schoolYearQuarterRepo.findById(id).orElseThrow { RuntimeException("Quarter not found with id: $id") }
-
-        // Validate custom months
-        if (customMonths.any { it !in 1..12 }) {
-            throw IllegalArgumentException("Custom months must be between 1 and 12")
-        }
-
-        // Check for overlapping custom months within the same school year
-        val schoolYearQuarters = schoolYearQuarterRepo.findBySchoolYearId(quarter.schoolYear.id).filter { it.id != id }
-        val overlappingMonths = schoolYearQuarters.flatMap { it.customMonths }.intersect(customMonths)
-        if (overlappingMonths.isNotEmpty()) {
-            throw IllegalArgumentException("Custom months ${overlappingMonths.joinToString()} are already assigned to another quarter in this school year")
-        }
-
-        val updatedQuarter = schoolYearQuarterRepo.save(quarter.copy(customMonths = customMonths, updatedAt = LocalDateTime.now()))
-
-        // Broadcast the update via WebSocket if the quarter is active
         if (updatedQuarter.status == QuarterStatus.ACTIVE) {
             webSocketController?.broadcastQuarterUpdate(updatedQuarter)
         }
@@ -212,12 +270,9 @@ class SettingsServiceImplementation(
         return updatedQuarter
     }
 
-    override fun getCurrentQuarterMonths(): Set<Int>? {
-        val activeQuarter = getActiveQuarter()
-        return activeQuarter?.customMonths?.takeIf { it.isNotEmpty() }
-    }
-
+    // -------------------------
     // School Profile Management
+    // -------------------------
     override fun getSchoolProfile(): SchoolProfileEntity =
         schoolProfileRepo.findFirstByOrderByUpdatedAtDesc()
             ?: schoolProfileRepo.save(
@@ -250,7 +305,9 @@ class SettingsServiceImplementation(
 
     override fun deleteSchoolProfile(id: Long) = schoolProfileRepo.deleteById(id)
 
+    // -------------------------
     // Security Settings
+    // -------------------------
     override fun getSecuritySettings(): SecuritySettings =
         securitySettingsRepo.findFirstByOrderByUpdatedAtDesc()
             ?: securitySettingsRepo.save(SecuritySettings())
@@ -268,7 +325,9 @@ class SettingsServiceImplementation(
 
     override fun deleteSecuritySettings(id: Long) = securitySettingsRepo.deleteById(id)
 
+    // -------------------------
     // Notification Templates
+    // -------------------------
     override fun getAllTemplates(): List<NotificationTemplate> =
         notificationTemplateRepo.findAll()
 
@@ -289,7 +348,9 @@ class SettingsServiceImplementation(
 
     override fun deleteTemplate(id: Long) = notificationTemplateRepo.deleteById(id)
 
+    // -------------------------
     // Data Backup & Retention
+    // -------------------------
     override fun getAllBackups(): List<BackupPoint> =
         backupPointRepo.findAll()
 
@@ -307,12 +368,6 @@ class SettingsServiceImplementation(
         ))
 
         // TODO: Implement actual backup logic here
-        // This would involve:
-        // 1. Creating a database dump
-        // 2. Compressing the dump
-        // 3. Storing it in a secure location
-        // 4. Updating the backup record with final size and status
-
         return backup
     }
 
@@ -340,13 +395,6 @@ class SettingsServiceImplementation(
 
     override fun restoreBackup(id: Long): BackupPoint {
         val backup = backupPointRepo.findById(id).orElseThrow { RuntimeException("Backup point not found with id: $id") }
-
-        // TODO: Implement actual restore logic here
-        // This would involve:
-        // 1. Validating the backup file exists
-        // 2. Creating a temporary backup of current state
-        // 3. Restoring the database from the backup file
-        // 4. Verifying the restore was successful
 
         return backupPointRepo.save(backup.copy(
             status = BackupStatus.RESTORED,

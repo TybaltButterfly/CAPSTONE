@@ -1,6 +1,7 @@
 package com.kapston.CTU_DB_API.domain.dto.response
 
 import com.kapston.CTU_DB_API.domain.entity.ProfileEntity
+import com.kapston.CTU_DB_API.service.abstraction.SectionService
 import java.util.UUID
 
 data class AdviserResponse(
@@ -11,13 +12,13 @@ data class AdviserResponse(
     val isAdviser: Boolean
 ) {
     companion object {
-        fun fromEntity(entity: ProfileEntity): AdviserResponse {
+        fun fromEntity(entity: ProfileEntity, sectionService: SectionService): AdviserResponse {
             return AdviserResponse(
                 id = entity.id!!,
                 firstName = entity.firstName,
                 lastName = entity.lastName,
                 fullName = "${entity.firstName} ${entity.lastName}",
-                isAdviser = entity.isAdviser
+                isAdviser = sectionService.isTeacherAdviser(entity.id!!)
             )
         }
     }

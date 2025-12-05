@@ -3,23 +3,25 @@
  * These types match the backend DTOs from the Kotlin Spring Boot API
  */
 
+import { Gender } from "./api";
+
 // Enums from backend - Order must match backend RoleEnum.kt
 export enum Role {
   ADMIN = "ADMIN",
   TEACHER = "TEACHER",
   STUDENT = "STUDENT",
+  ADVISER = "ADVISER",
 }
 
 // Request DTOs
 export interface LoginRequest {
   email: string;
   password: string;
-  rememberMe?: boolean;
 }
 
 export interface RegisterRequest {
   email: string;
-  password: string;
+  password?: string;
   role: Role;
 }
 
@@ -54,7 +56,7 @@ export interface ProfileResponse {
   firstName: string;
   middleName?: string;
   lastName: string;
-  gender: "MALE" | "FEMALE";
+  gender: Gender;
   birthDate: string; // YYYY-MM-DD format
   contactNumber: string;
   address: string;
@@ -79,6 +81,8 @@ export interface AuthState {
   isLoading: boolean;
   user: UserResponse | null;
   profile: ProfileResponse | null;
+  accessToken?: string;
+  refreshToken?: string;
   error: string | null;
 }
 
@@ -116,7 +120,6 @@ export interface AuthError {
 export interface LoginFormData {
   email: string;
   password: string;
-  rememberMe: boolean;
 }
 
 export interface RegisterFormData {

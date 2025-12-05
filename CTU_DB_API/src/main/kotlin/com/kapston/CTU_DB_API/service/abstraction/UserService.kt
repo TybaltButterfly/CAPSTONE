@@ -42,6 +42,7 @@ interface UserService {
         size: Int
     ): Pair<List<UserEntity>, Long>
 
-    fun updateUser(id: UUID, email: String?, gradeLevel: String?, sectionName: String?): UserEntity
+    fun updateUser(id: UUID, email: String?, gradeLevel: String?, sectionName: String?, status: StatusEnum?): UserEntity
     fun getUserWithEnrollments(id: UUID): UserEntity?
+    fun getUserEntityByEmail(email: String): UserEntity?
 }

@@ -29,8 +29,8 @@ class AttendanceController(
         @RequestParam status: String,
         @CookieValue("jwt") jwt: String
     ): ResponseEntity<AttendanceResponse> {
-        // Verify teacher has access to this section (could be enhanced)
-        val teacherId = jwtUtils.getUserIdFromToken(jwt)
+        // TODO: Verify teacher has access to this section
+        // val teacherId = jwtUtils.getUserIdFromToken(jwt)
 
         val response = attendanceService.recordAttendance(
             UUID.fromString(studentId),
@@ -47,8 +47,8 @@ class AttendanceController(
         @RequestBody request: BulkAttendanceRequest,
         @CookieValue("jwt") jwt: String
     ): ResponseEntity<List<AttendanceResponse>> {
-        // Verify teacher has access to this section
-        val teacherId = jwtUtils.getUserIdFromToken(jwt)
+        // TODO: Verify teacher has access to this section
+        // val teacherId = jwtUtils.getUserIdFromToken(jwt)
 
         val response = attendanceService.recordBulkAttendance(request)
         return ResponseEntity.ok(response)
@@ -62,8 +62,8 @@ class AttendanceController(
         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) endDate: LocalDate?,
         @CookieValue("jwt") jwt: String
     ): ResponseEntity<List<AttendanceResponse>> {
-        // Verify teacher has access to this section
-        val teacherId = jwtUtils.getUserIdFromToken(jwt)
+        // TODO: Verify teacher has access to this section
+        // val teacherId = jwtUtils.getUserIdFromToken(jwt)
 
         val attendance = attendanceService.getAttendanceForSection(
             UUID.fromString(sectionId),
@@ -81,8 +81,8 @@ class AttendanceController(
         @RequestParam(required = false) quarter: String?,
         @CookieValue("jwt") jwt: String
     ): ResponseEntity<List<AttendanceResponse>> {
-        // Verify teacher has access to this section
-        val teacherId = jwtUtils.getUserIdFromToken(jwt)
+        // TODO: Verify teacher has access to this section
+        // val teacherId = jwtUtils.getUserIdFromToken(jwt)
 
         // If no quarter provided, determine it from the date
         val quarterToUse = quarter ?: when (attendanceDate.month) {
@@ -107,8 +107,8 @@ class AttendanceController(
         @RequestParam quarter: String,
         @CookieValue("jwt") jwt: String
     ): ResponseEntity<List<AttendanceResponse>> {
-        // Verify teacher has access to this section
-        val teacherId = jwtUtils.getUserIdFromToken(jwt)
+        // TODO: Verify teacher has access to this section
+        // val teacherId = jwtUtils.getUserIdFromToken(jwt)
 
         val attendance = attendanceService.getStudentAttendance(
             UUID.fromString(studentId),
@@ -124,8 +124,8 @@ class AttendanceController(
         @RequestParam status: String,
         @CookieValue("jwt") jwt: String
     ): ResponseEntity<AttendanceResponse> {
-        // Verify teacher has access to this attendance record
-        val teacherId = jwtUtils.getUserIdFromToken(jwt)
+        // TODO: Verify teacher has access to this attendance record
+        // val teacherId = jwtUtils.getUserIdFromToken(jwt)
 
         val response = attendanceService.updateAttendance(
             UUID.fromString(attendanceId),

@@ -46,6 +46,21 @@ interface MaintenanceProps {
 }
 
 export default Maintenance;
+export const GradeMonitoringMaintenance = () => (
+  <Maintenance
+    title="Grade Monitoring"
+    subtitle="Academic Performance Tracking"
+    description="The Grade Monitoring module provides comprehensive oversight of student academic performance across all subjects and quarters. It enables administrators and teachers to track progress, identify at-risk students, and ensure academic standards are maintained."
+    features={[
+      "Real-time grade tracking",
+      "Performance analytics",
+      "At-risk student identification",
+      "Grade trend analysis",
+      "Academic reporting",
+    ]}
+  />
+);
+
 export const MonitorRecordsMaintenance = () => (
   <Maintenance
     title="Monitor Records"

@@ -5,6 +5,11 @@ import { AppSidebar, NavigationItem } from "@/components/dashboard/app-sidebar";
 import { SiteHeader } from "@/components/dashboard/site-header";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { DashboardHomeComponent } from "@/components/dashboard/pages/DashboardHomeComponent";
+import { StudentDashboardOverview } from "@/components/dashboard/pages/StudentDashboardOverview";
+import { StudentViewRecords } from "@/components/dashboard/pages/StudentViewRecords";
+import { StudentCorrectionRequests } from "@/components/dashboard/pages/StudentCorrectionRequests";
+import { StudentNotifications } from "@/components/dashboard/pages/StudentNotifications";
+import { StudentSettings } from "@/components/dashboard/pages/StudentSettings";
 import MaintainancePage from "@/components/MaintainancePage";
 import { useAuth } from "@/contexts/auth.context";
 
@@ -19,19 +24,17 @@ export default function StudentDashboard() {
   const renderContent = () => {
     switch (activeView) {
       case "dashboard":
-        return <DashboardHomeComponent />;
+        return <StudentDashboardOverview onNavigate={handleNavigation} />;
       case "view-records":
-        return <MaintainancePage />;
-      case "respond-feedback":
-        return <MaintainancePage />;
-      case "acknowledgements":
-        return <MaintainancePage />;
-      case "profile":
-        return <MaintainancePage />;
+        return <StudentViewRecords />;
       case "request-corrections":
-        return <MaintainancePage />;
+        return <StudentCorrectionRequests />;
+      case "notifications":
+        return <StudentNotifications />;
+      case "settings":
+        return <StudentSettings />;
       default:
-        return <DashboardHomeComponent />;
+        return <StudentDashboardOverview />;
     }
   };
 

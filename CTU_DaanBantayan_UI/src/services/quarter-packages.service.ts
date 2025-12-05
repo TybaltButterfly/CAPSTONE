@@ -1,201 +1,106 @@
-/**
- * Quarter Packages service for handling all quarter package-related API calls
- */
 
+import { QuarterPackageResponse, RecordApprovalResponse, Quarter } from "@/types/api";
 import { apiClient, ApiError } from "@/lib/api-client";
-import {
-  QuarterPackageResponse,
-  Quarter,
-  PackageStatus,
-} from "@/types/api";
 
-/**
- * Quarter Packages service class
- */
-class QuarterPackagesService {
-  /**
-   * Get all quarter packages
-   */
+export interface QuarterPackageService {
+  getAllQuarterPackages(): Promise<QuarterPackageResponse[]>;
+  getQuarterPackage(sectionId: string, quarter: Quarter): Promise<QuarterPackageResponse | null>;
+  createQuarterPackage(sectionId: string, quarter: Quarter): Promise<QuarterPackageResponse>;
+  submitQuarterPackage(packageId: string, teacherId: string): Promise<QuarterPackageResponse>;
+  getApprovalHistory(packageId: string): Promise<RecordApprovalResponse[]>;
+}
+
+class QuarterPackagesServiceImpl implements QuarterPackageService {
   async getAllQuarterPackages(): Promise<QuarterPackageResponse[]> {
     try {
-      const response = await apiClient.get<QuarterPackageResponse[]>(
-        "/api/quarter-packages"
-      );
+      const response = await apiClient.get<QuarterPackageResponse[]>("/api/quarter-packages");
       return response.data;
     } catch (error) {
-      if (error instanceof ApiError) {
-        throw new Error(this.getErrorMessage(error));
-      }
-      throw new Error("Failed to get quarter packages");
+      console.error("Error fetching all quarter packages:", error);
+      throw error;
     }
   }
 
-  /**
-   * Get quarter package by ID
-   */
-  async getQuarterPackageById(id: string): Promise<QuarterPackageResponse> {
+  async getAdviserQuarterPackages(adviserId: string): Promise<QuarterPackageResponse[]> {
     try {
-      const response = await apiClient.get<QuarterPackageResponse>(
-        `/api/quarter-packages/${id}`
-      );
+      const response = await apiClient.get<QuarterPackageResponse[]>(`/api/quarter-packages/adviser/${adviserId}`);
       return response.data;
     } catch (error) {
-      if (error instanceof ApiError) {
-        throw new Error(this.getErrorMessage(error));
-      }
-      throw new Error("Failed to get quarter package");
+      console.error("Error fetching adviser quarter packages:", error);
+      throw error;
     }
   }
 
-  /**
-   * Get quarter packages by section ID
-   */
-  async getQuarterPackagesBySectionId(sectionId: string): Promise<QuarterPackageResponse[]> {
+  async getQuarterPackage(sectionId: string, quarter: Quarter): Promise<QuarterPackageResponse | null> {
     try {
-      const response = await apiClient.get<QuarterPackageResponse[]>(
-        `/api/quarter-packages/section/${sectionId}`
-      );
+      const response = await apiClient.get<QuarterPackageResponse[]>(`/api/quarter-packages/section/${sectionId}`);
+      const packages = response.data;
+      // Find the package for the specific quarter
+      const quarterPackage = packages.find(pkg => pkg.quarter === quarter);
+      return quarterPackage || null;
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) {
+        return null; // No packages found for section
+      }
+      console.error("Error fetching quarter package:", error);
+      throw error;
+    }
+  }
+
+  async createQuarterPackage(sectionId: string, quarter: Quarter): Promise<QuarterPackageResponse> {
+    try {
+      const response = await apiClient.post<QuarterPackageResponse>(`/api/quarter-packages?sectionId=${sectionId}&quarter=${quarter}`);
       return response.data;
     } catch (error) {
-      if (error instanceof ApiError) {
-        throw new Error(this.getErrorMessage(error));
-      }
-      throw new Error("Failed to get quarter packages by section");
+      console.error("Error creating quarter package:", error);
+      throw error;
     }
   }
 
-  /**
-   * Get quarter packages by adviser ID
-   */
-  async getQuarterPackagesByAdviserId(adviserId: string): Promise<QuarterPackageResponse[]> {
+  async submitQuarterPackage(packageId: string, teacherId: string): Promise<QuarterPackageResponse> {
     try {
-      const response = await apiClient.get<QuarterPackageResponse[]>(
-        `/api/quarter-packages/adviser/${adviserId}`
-      );
+      const response = await apiClient.post<QuarterPackageResponse>(`/api/quarter-packages/${packageId}/submit`, undefined, {
+        headers: {
+          "X-Teacher-Id": teacherId,
+        },
+      } as any);
       return response.data;
     } catch (error) {
-      if (error instanceof ApiError) {
-        throw new Error(this.getErrorMessage(error));
-      }
-      throw new Error("Failed to get quarter packages by adviser");
+      console.error("Error submitting quarter package:", error);
+      throw error;
     }
   }
 
-  /**
-   * Get quarter packages by status
-   */
-  async getQuarterPackagesByStatus(status: PackageStatus): Promise<QuarterPackageResponse[]> {
+  async getApprovalHistory(packageId: string): Promise<RecordApprovalResponse[]> {
     try {
-      const response = await apiClient.get<QuarterPackageResponse[]>(
-        `/api/quarter-packages/status/${status}`
-      );
+      const response = await apiClient.get<RecordApprovalResponse[]>(`/api/quarter-packages/${packageId}/approvals`);
       return response.data;
     } catch (error) {
-      if (error instanceof ApiError) {
-        throw new Error(this.getErrorMessage(error));
-      }
-      throw new Error("Failed to get quarter packages by status");
+      console.error("Error fetching approval history:", error);
+      throw error;
     }
   }
 
-  /**
-   * Create a new quarter package
-   */
-  async createQuarterPackage(
-    sectionId: string,
-    quarter: Quarter
-  ): Promise<QuarterPackageResponse> {
+  async forwardQuarterPackageToAdmin(packageId: string): Promise<QuarterPackageResponse> {
     try {
-      const response = await apiClient.post<QuarterPackageResponse>(
-        `/api/quarter-packages?sectionId=${sectionId}&quarter=${quarter}`
-      );
+      const response = await apiClient.post<QuarterPackageResponse>(`/api/quarter-packages/${packageId}/forward-to-admin`);
       return response.data;
     } catch (error) {
-      if (error instanceof ApiError) {
-        throw new Error(this.getErrorMessage(error));
-      }
-      throw new Error("Failed to create quarter package");
+      console.error("Error forwarding quarter package to admin:", error);
+      throw error;
     }
   }
 
-  /**
-   * Submit a quarter package for review
-   */
-  async submitQuarterPackage(packageId: string): Promise<QuarterPackageResponse> {
+  async returnQuarterPackage(packageId: string, remarks: string): Promise<QuarterPackageResponse> {
     try {
-      const response = await apiClient.post<QuarterPackageResponse>(
-        `/api/quarter-packages/${packageId}/submit`
-      );
+      const response = await apiClient.post<QuarterPackageResponse>(`/api/quarter-packages/${packageId}/return`, remarks);
       return response.data;
     } catch (error) {
-      if (error instanceof ApiError) {
-        throw new Error(this.getErrorMessage(error));
-      }
-      throw new Error("Failed to submit quarter package");
-    }
-  }
-
-  /**
-   * Update quarter package status
-   */
-  async updateQuarterPackageStatus(
-    packageId: string,
-    status: PackageStatus
-  ): Promise<QuarterPackageResponse> {
-    try {
-      const response = await apiClient.put<QuarterPackageResponse>(
-        `/api/quarter-packages/${packageId}/status?status=${status}`
-      );
-      return response.data;
-    } catch (error) {
-      if (error instanceof ApiError) {
-        throw new Error(this.getErrorMessage(error));
-      }
-      throw new Error("Failed to update quarter package status");
-    }
-  }
-
-  /**
-   * Delete a quarter package
-   */
-  async deleteQuarterPackage(packageId: string): Promise<void> {
-    try {
-      await apiClient.delete(`/api/quarter-packages/${packageId}`);
-    } catch (error) {
-      if (error instanceof ApiError) {
-        throw new Error(this.getErrorMessage(error));
-      }
-      throw new Error("Failed to delete quarter package");
-    }
-  }
-
-  /**
-   * Extract error message from ApiError
-   */
-  private getErrorMessage(error: ApiError): string {
-    // Use the actual error message from the backend if available
-    if (error.message && error.message.trim() !== "") {
-      return error.message;
-    }
-
-    // Fallback to status-based messages for backward compatibility
-    switch (error.status) {
-      case 400:
-        return "Invalid quarter package data. Please check your input.";
-      case 404:
-        return "Quarter package not found.";
-      case 409:
-        return "Quarter package already exists for this section and quarter.";
-      case 500:
-        return "Server error. Please try again later.";
-      default:
-        return "An unexpected error occurred.";
+      console.error("Error returning quarter package:", error);
+      throw error;
     }
   }
 }
 
-// Create and export singleton instance
-export const quarterPackagesService = new QuarterPackagesService();
+export const quarterPackagesService = new QuarterPackagesServiceImpl();
 
-// Export the class for testing
-export { QuarterPackagesService };

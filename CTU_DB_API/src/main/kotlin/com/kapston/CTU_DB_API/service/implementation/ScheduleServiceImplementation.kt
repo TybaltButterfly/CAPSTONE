@@ -4,9 +4,13 @@ import com.kapston.CTU_DB_API.CustomException.ScheduleConflictError
 import com.kapston.CTU_DB_API.CustomException.ScheduleNotFoundError
 import com.kapston.CTU_DB_API.CustomException.ScheduleSaveError
 import com.kapston.CTU_DB_API.CustomException.TeacherScheduleError
+import com.kapston.CTU_DB_API.domain.Enums.Quarter
 import com.kapston.CTU_DB_API.domain.dto.request.CreateScheduleByIdRequest
+import com.kapston.CTU_DB_API.domain.dto.request.ScheduleCreateRequest
 import com.kapston.CTU_DB_API.domain.dto.request.ScheduleRequest
+import com.kapston.CTU_DB_API.domain.dto.request.ScheduleUpdateRequest
 import com.kapston.CTU_DB_API.domain.dto.request.UpdateScheduleByIdRequest
+import com.kapston.CTU_DB_API.domain.dto.response.ScheduleConflictResponse
 import com.kapston.CTU_DB_API.domain.dto.response.ScheduleResponse
 import com.kapston.CTU_DB_API.domain.entity.ProfileEntity
 import com.kapston.CTU_DB_API.domain.entity.ScheduleEntity
@@ -104,8 +108,7 @@ class ScheduleServiceImplementation(
 
             // Check teacher's schedule count for the specific day
             val teacherDaySchedules = scheduleRepository.findTeacherSchedulesByDay(
-                scheduleRequest.teacherId,
-                scheduleRequest.days
+                scheduleRequest.teacherId
             )
             if (teacherDaySchedules.size >= 8) {
                 throw TeacherScheduleError(
@@ -126,9 +129,8 @@ class ScheduleServiceImplementation(
 
             // Check for conflicts
             // 1. Check for teacher schedule conflicts
-            val teacherConflicts = scheduleRepository.findConflictingSchedules(
+            val teacherConflicts = scheduleRepository.findConflictingSchedulesIgnoringDays(
                 scheduleRequest.teacherId,
-                scheduleRequest.days,
                 scheduleRequest.startTime,
                 scheduleRequest.endTime
             )
@@ -159,9 +161,8 @@ class ScheduleServiceImplementation(
                 )
             }
 
-            val sectionTimeConflicts = scheduleRepository.findSectionTimeConflicts(
+            val sectionTimeConflicts = scheduleRepository.findSectionTimeConflictsIgnoringDays(
                 scheduleRequest.sectionId,
-                scheduleRequest.days,
                 scheduleRequest.startTime,
                 scheduleRequest.endTime,
                 scheduleRequest.teacherId
@@ -205,6 +206,7 @@ class ScheduleServiceImplementation(
                 teacher = teacher,
                 subject = subject,
                 section = section,
+                schoolYearQuarter = scheduleRequest.schoolYearQuarter,
                 days = scheduleRequest.days,
                 startTime = scheduleRequest.startTime,
                 endTime = scheduleRequest.endTime
@@ -242,8 +244,7 @@ class ScheduleServiceImplementation(
 
             // Check teacher's schedule count for the specific day
             val teacherDaySchedules = scheduleRepository.findTeacherSchedulesByDay(
-                teacherId,
-                scheduleRequest.days
+                teacherId
             ).filter { it.id != id } // Exclude current schedule
 
             if (teacherDaySchedules.size >= 8) {
@@ -257,9 +258,8 @@ class ScheduleServiceImplementation(
             validateTimeGaps(teacherDaySchedules, scheduleRequest.startTime, scheduleRequest.endTime)
 
             // 1. Check for teacher schedule conflicts
-            val teacherConflicts = scheduleRepository.findConflictingSchedules(
+            val teacherConflicts = scheduleRepository.findConflictingSchedulesIgnoringDays(
                 teacherId,
-                scheduleRequest.days,
                 scheduleRequest.startTime,
                 scheduleRequest.endTime
             ).filter { it.id != id } // Exclude current schedule
@@ -324,8 +324,7 @@ class ScheduleServiceImplementation(
 
             // Check teacher's schedule count for the specific day
             val teacherDaySchedules = scheduleRepository.findTeacherSchedulesByDay(
-                scheduleRequest.teacherId,
-                scheduleRequest.days
+                scheduleRequest.teacherId
             ).filter { it.id != id } // Exclude current schedule
 
             if (teacherDaySchedules.size >= 8) {
@@ -339,9 +338,8 @@ class ScheduleServiceImplementation(
             validateTimeGaps(teacherDaySchedules, scheduleRequest.startTime, scheduleRequest.endTime)
 
             // 1. Check for teacher schedule conflicts
-            val teacherConflicts = scheduleRepository.findConflictingSchedules(
+            val teacherConflicts = scheduleRepository.findConflictingSchedulesIgnoringDays(
                 scheduleRequest.teacherId,
-                scheduleRequest.days,
                 scheduleRequest.startTime,
                 scheduleRequest.endTime
             ).filter { it.id != id } // Exclude current schedule
@@ -373,9 +371,8 @@ class ScheduleServiceImplementation(
             }
 
             // 3. Check for overlapping section times
-            val sectionTimeConflicts = scheduleRepository.findSectionTimeConflicts(
+            val sectionTimeConflicts = scheduleRepository.findSectionTimeConflictsIgnoringDays(
                 scheduleRequest.sectionId,
-                scheduleRequest.days,
                 scheduleRequest.startTime,
                 scheduleRequest.endTime,
                 scheduleRequest.teacherId
@@ -434,6 +431,7 @@ class ScheduleServiceImplementation(
                 teacher = teacher,
                 subject = subject,
                 section = section,
+                schoolYearQuarter = scheduleRequest.schoolYearQuarter,
                 days = scheduleRequest.days,
                 startTime = scheduleRequest.startTime,
                 endTime = scheduleRequest.endTime,
@@ -475,18 +473,357 @@ class ScheduleServiceImplementation(
     }
 
     @Transactional(readOnly = true)
-    override fun getTeacherSchedulesByQuarter(teacherId: UUID, quarter: String?): List<ScheduleResponse> {
+    override fun getSchedulesByTeacherId(teacherId: UUID): List<ScheduleResponse> {
+        val scheduleEntities = scheduleRepository.findTeacherSchedules(teacherId)
+        return scheduleEntities.map { ScheduleResponse.fromEntity(it) }
+    }
+
+    @Transactional(readOnly = true)
+    override fun getTeacherSchedulesByQuarter(teacherId: UUID, quarter: Quarter?): List<ScheduleResponse> {
+        val effectiveQuarter = quarter ?: settingsService.getActiveQuarter()?.quarter
+
+        if (effectiveQuarter == null) return emptyList()
+
+        val scheduleEntities = scheduleRepository.findTeacherSchedulesByQuarter(teacherId, effectiveQuarter)
+        return scheduleEntities.map { ScheduleResponse.fromEntity(it) }
+    }
+
+    @Transactional(readOnly = true)
+    override fun getAllSchedulesByQuarter(quarter: String?): List<ScheduleResponse> {
         val effectiveQuarter = quarter ?: settingsService.getActiveQuarter()?.quarter?.name
 
         if (effectiveQuarter == null) {
             return emptyList()
         }
 
-        // Get custom months for the active quarter
-        val activeQuarter = settingsService.getActiveQuarter()
-        val customMonths = activeQuarter?.customMonths?.takeIf { it.isNotEmpty() }
-
-        val scheduleEntities = scheduleRepository.findTeacherSchedulesByQuarter(teacherId, effectiveQuarter, customMonths)
+        val scheduleEntities = scheduleRepository.findAllSchedulesByQuarter(effectiveQuarter)
         return scheduleEntities.map { ScheduleResponse.fromEntity(it) }
+    }
+
+    @Transactional(readOnly = true)
+    override fun getSchedulesBySectionId(sectionId: UUID): List<ScheduleResponse> {
+        val scheduleEntities = scheduleRepository.findSchedulesBySectionId(sectionId)
+        return scheduleEntities.map { ScheduleResponse.fromEntity(it) }
+    }
+
+    @Transactional(readOnly = true)
+    override fun getSchedulesBySubjectId(subjectId: UUID): List<ScheduleResponse> {
+        val scheduleEntities = scheduleRepository.findSchedulesBySubjectId(subjectId)
+        return scheduleEntities.map { ScheduleResponse.fromEntity(it) }
+    }
+
+    @Transactional(readOnly = true)
+    override fun getSchedulesByDay(day: String): List<ScheduleResponse> {
+        val scheduleEntities = scheduleRepository.findSchedulesByDay(day)
+        return scheduleEntities.map { ScheduleResponse.fromEntity(it) }
+    }
+
+    @Transactional
+    override fun createSchedule(scheduleRequest: ScheduleCreateRequest): ScheduleResponse {
+        try {
+            // Fetch and validate teacher
+            val teacher = profileRepository.findById(scheduleRequest.teacherId)
+                .orElseThrow { ScheduleSaveError("Teacher with ID ${scheduleRequest.teacherId} not found.") }
+
+            // Check teacher's total schedule count
+            val teacherScheduleCount = scheduleRepository.countTeacherSchedules(scheduleRequest.teacherId) ?: 0
+            if (teacherScheduleCount >= 30) {
+                throw TeacherScheduleError(
+                    "Cannot add more schedules for ${teacher.firstName} ${teacher.lastName}. " +
+                    "Maximum number of schedules (30) has been reached."
+                )
+            }
+
+            // Check teacher's schedule count for the specific day
+            val teacherDaySchedules = scheduleRepository.findTeacherSchedulesByDay(
+                scheduleRequest.teacherId
+            )
+            if (teacherDaySchedules.size >= 8) {
+                throw TeacherScheduleError(
+                    "Cannot add more schedules for ${teacher.firstName} ${teacher.lastName} on ${scheduleRequest.days}. " +
+                    "Maximum number of schedules per day (8) has been reached."
+                )
+            }
+
+            // Validate time gaps between classes
+            validateTimeGaps(teacherDaySchedules, scheduleRequest.startTime, scheduleRequest.endTime)
+
+            // Fetch subject and section
+            val subject = subjectRepository.findById(scheduleRequest.subjectId)
+                .orElseThrow { ScheduleSaveError("Subject with ID ${scheduleRequest.subjectId} not found.") }
+
+            val section = sectionRepository.findById(scheduleRequest.sectionId)
+                .orElseThrow { ScheduleSaveError("Section with ID ${scheduleRequest.sectionId} not found.") }
+
+            // Check for conflicts
+            // 1. Check for teacher schedule conflicts
+            val teacherConflicts = scheduleRepository.findConflictingSchedulesIgnoringDays(
+                scheduleRequest.teacherId,
+                scheduleRequest.startTime,
+                scheduleRequest.endTime
+            )
+
+            if (teacherConflicts.isNotEmpty()) {
+                val conflictingClass = teacherConflicts.first()
+                throw ScheduleConflictError(
+                    "Schedule conflict: Teacher ${teacher.firstName} ${teacher.lastName} already has " +
+                    "${conflictingClass.subject.name} class with ${conflictingClass.section.name} on " +
+                    "${scheduleRequest.days} at ${formatTime(conflictingClass.startTime)}-${formatTime(conflictingClass.endTime)}"
+                )
+            }
+
+            // 2. Check for section time conflicts
+            val exactTimeConflict = scheduleRepository.hasExactTimeConflict(
+                scheduleRequest.sectionId,
+                scheduleRequest.days,
+                scheduleRequest.startTime,
+                scheduleRequest.endTime,
+                scheduleRequest.teacherId
+            )
+
+            if (exactTimeConflict) {
+                throw ScheduleConflictError(
+                    "Schedule conflict: Section ${section.name} already has a different teacher scheduled " +
+                    "on ${scheduleRequest.days} at ${formatTime(scheduleRequest.startTime)}-${formatTime(scheduleRequest.endTime)}. " +
+                    "A section cannot have multiple teachers at the same time."
+                )
+            }
+
+            val sectionTimeConflicts = scheduleRepository.findSectionTimeConflictsIgnoringDays(
+                scheduleRequest.sectionId,
+                scheduleRequest.startTime,
+                scheduleRequest.endTime,
+                scheduleRequest.teacherId
+            )
+
+            if (sectionTimeConflicts.isNotEmpty()) {
+                val conflict = sectionTimeConflicts.first()
+                throw ScheduleConflictError(
+                    "Schedule conflict: Section ${section.name} is already occupied with " +
+                    "${conflict.subject.name} (Teacher: ${conflict.teacher.firstName} ${conflict.teacher.lastName}) on " +
+                    "${scheduleRequest.days} at ${formatTime(conflict.startTime)}-${formatTime(conflict.endTime)}. " +
+                    "Please choose a different time slot."
+                )
+            }
+
+            // 3. Check for duplicate subject-section combination on the same day
+            val subjectSectionConflicts = scheduleRepository.findSubjectSectionConflicts(
+                scheduleRequest.subjectId,
+                scheduleRequest.sectionId,
+                scheduleRequest.days
+            )
+
+            if (subjectSectionConflicts.isNotEmpty()) {
+                throw ScheduleConflictError(
+                    "Schedule conflict: Subject ${subject.name} is already assigned to " +
+                    "section ${section.name} on ${scheduleRequest.days}"
+                )
+            }
+
+            // Create the schedule entity
+            val scheduleEntity = ScheduleEntity(
+                teacher = teacher,
+                subject = subject,
+                section = section,
+                schoolYearQuarter = scheduleRequest.schoolYearQuarter,
+                days = scheduleRequest.days,
+                startTime = scheduleRequest.startTime,
+                endTime = scheduleRequest.endTime
+            )
+
+            val savedEntity = scheduleRepository.save(scheduleEntity)
+            return ScheduleResponse.fromEntity(savedEntity)
+        } catch (e: Exception) {
+            when (e) {
+                is ScheduleSaveError, is ScheduleConflictError -> throw e
+                else -> throw ScheduleSaveError("Failed to create schedule: ${e.message}")
+            }
+        }
+    }
+
+    @Transactional
+    override fun updateSchedule(id: UUID, scheduleRequest: ScheduleUpdateRequest): ScheduleResponse {
+        try {
+            val existingSchedule = scheduleRepository.findById(id)
+                .orElseThrow { ScheduleNotFoundError("Schedule with ID $id not found.") }
+
+            // Fetch the entities by their IDs
+            val teacher = profileRepository.findById(scheduleRequest.teacherId)
+                .orElseThrow { ScheduleSaveError("Teacher with ID ${scheduleRequest.teacherId} not found.") }
+
+            val subject = subjectRepository.findById(scheduleRequest.subjectId)
+                .orElseThrow { ScheduleSaveError("Subject with ID ${scheduleRequest.subjectId} not found.") }
+
+            val section = sectionRepository.findById(scheduleRequest.sectionId)
+                .orElseThrow { ScheduleSaveError("Section with ID ${scheduleRequest.sectionId} not found.") }
+
+            // Check teacher's schedule count for the specific day
+            val teacherDaySchedules = scheduleRepository.findTeacherSchedulesByDay(
+                scheduleRequest.teacherId
+            )
+
+            if (teacherDaySchedules.size >= 8) {
+                throw TeacherScheduleError(
+                    "Cannot update schedule: Teacher ${teacher.firstName} ${teacher.lastName} " +
+                    "would exceed maximum allowed schedules (8) on ${scheduleRequest.days}"
+                )
+            }
+
+            // Validate time gaps between classes
+            validateTimeGaps(teacherDaySchedules, scheduleRequest.startTime, scheduleRequest.endTime)
+
+            // 1. Check for teacher schedule conflicts
+            val teacherConflicts = scheduleRepository.findConflictingSchedulesIgnoringDays(
+                scheduleRequest.teacherId,
+                scheduleRequest.startTime,
+                scheduleRequest.endTime
+            ).filter { it.id != id } // Exclude current schedule
+
+            if (teacherConflicts.isNotEmpty()) {
+                val conflict = teacherConflicts.first()
+                throw ScheduleConflictError(
+                    "Schedule conflict: Teacher ${teacher.firstName} ${teacher.lastName} would have overlapping class with " +
+                    "${conflict.subject.name} (Section: ${conflict.section.name}) on " +
+                    "${scheduleRequest.days} at ${formatTime(conflict.startTime)}-${formatTime(conflict.endTime)}"
+                )
+            }
+
+            // 2. Check for section time conflicts
+            val exactTimeConflict = scheduleRepository.hasExactTimeConflict(
+                scheduleRequest.sectionId,
+                scheduleRequest.days,
+                scheduleRequest.startTime,
+                scheduleRequest.endTime,
+                scheduleRequest.teacherId
+            )
+
+            if (exactTimeConflict) {
+                throw ScheduleConflictError(
+                    "Schedule conflict: Section ${section.name} already has a different teacher scheduled " +
+                    "on ${scheduleRequest.days} at ${formatTime(scheduleRequest.startTime)}-${formatTime(scheduleRequest.endTime)}. " +
+                    "A section cannot have multiple teachers at the same time."
+                )
+            }
+
+            // 3. Check for overlapping section times
+            val sectionTimeConflicts = scheduleRepository.findSectionTimeConflictsIgnoringDays(
+                scheduleRequest.sectionId,
+                scheduleRequest.startTime,
+                scheduleRequest.endTime,
+                scheduleRequest.teacherId
+            ).filter { it.id != id } // Exclude current schedule
+
+            if (sectionTimeConflicts.isNotEmpty()) {
+                val conflict = sectionTimeConflicts.first()
+                throw ScheduleConflictError(
+                    "Schedule conflict: Section ${section.name} is already occupied with " +
+                    "${conflict.subject.name} (Teacher: ${conflict.teacher.firstName} ${conflict.teacher.lastName}) on " +
+                    "${scheduleRequest.days} at ${formatTime(conflict.startTime)}-${formatTime(conflict.endTime)}. " +
+                    "Please choose a different time slot."
+                )
+            }
+
+            // 4. Check for duplicate subject-section combination
+            val subjectSectionConflicts = scheduleRepository.findSubjectSectionConflicts(
+                scheduleRequest.subjectId,
+                scheduleRequest.sectionId,
+                scheduleRequest.days
+            ).filter { it.id != id } // Exclude current schedule
+
+            if (subjectSectionConflicts.isNotEmpty()) {
+                throw ScheduleConflictError(
+                    "Schedule conflict: Subject ${subject.name} is already assigned to " +
+                    "section ${section.name} on ${scheduleRequest.days}"
+                )
+            }
+
+            // Create a new ScheduleEntity with updated values, preserving createdAt
+            val updatedScheduleEntity = ScheduleEntity(
+                id = existingSchedule.id,
+                teacher = teacher,
+                subject = subject,
+                section = section,
+                schoolYearQuarter = scheduleRequest.schoolYearQuarter,
+                days = scheduleRequest.days,
+                startTime = scheduleRequest.startTime,
+                endTime = scheduleRequest.endTime,
+                createdAt = existingSchedule.createdAt,
+                updatedAt = LocalDateTime.now()
+            )
+
+            val savedEntity = scheduleRepository.save(updatedScheduleEntity)
+            return ScheduleResponse.fromEntity(savedEntity)
+        } catch (e: Exception) {
+            when (e) {
+                is ScheduleNotFoundError, is ScheduleSaveError, is ScheduleConflictError -> throw e
+                is IllegalArgumentException -> throw ScheduleSaveError("Failed to update schedule: ${e.message}")
+                else -> throw ScheduleSaveError("Failed to update schedule: ${e.message}")
+            }
+        }
+    }
+
+    @Transactional(readOnly = true)
+    override fun checkScheduleConflicts(sectionId: UUID, day: String, startTime: String, endTime: String, excludeScheduleId: UUID?): List<ScheduleConflictResponse> {
+        val start = LocalDateTime.parse(startTime)
+        val end = LocalDateTime.parse(endTime)
+        val conflicts = scheduleRepository.findSectionTimeConflictsIgnoringDays(sectionId, start, end, null)
+            .filter { excludeScheduleId == null || it.id != excludeScheduleId }
+            .map {
+                ScheduleConflictResponse(
+                    conflictingScheduleId = it.id!!,
+                    teacherName = "${it.teacher.firstName} ${it.teacher.lastName}",
+                    subjectName = it.subject.name,
+                    sectionName = it.section.name,
+                    days = it.days,
+                    startTime = formatTime(it.startTime),
+                    endTime = formatTime(it.endTime),
+                    conflictReason = "Section time conflict"
+                )
+            }
+        return conflicts
+    }
+
+    @Transactional(readOnly = true)
+    override fun checkTeacherScheduleConflicts(teacherId: UUID, day: String, startTime: String, endTime: String, excludeScheduleId: UUID?): List<ScheduleConflictResponse> {
+        val start = LocalDateTime.parse(startTime)
+        val end = LocalDateTime.parse(endTime)
+        val conflicts = scheduleRepository.findConflictingSchedulesIgnoringDays(teacherId, start, end)
+            .filter { excludeScheduleId == null || it.id != excludeScheduleId }
+            .map {
+                ScheduleConflictResponse(
+                    conflictingScheduleId = it.id!!,
+                    teacherName = "${it.teacher.firstName} ${it.teacher.lastName}",
+                    subjectName = it.subject.name,
+                    sectionName = it.section.name,
+                    days = it.days,
+                    startTime = formatTime(it.startTime),
+                    endTime = formatTime(it.endTime),
+                    conflictReason = "Teacher schedule conflict"
+                )
+            }
+        return conflicts
+    }
+
+    @Transactional(readOnly = true)
+    override fun checkRoomScheduleConflicts(roomId: UUID, day: String, startTime: String, endTime: String, excludeScheduleId: UUID?): List<ScheduleConflictResponse> {
+        // Assuming room conflicts are similar to section conflicts, as sections might imply rooms
+        // If there's a separate room entity, this needs adjustment
+        val start = LocalDateTime.parse(startTime)
+        val end = LocalDateTime.parse(endTime)
+        val conflicts = scheduleRepository.findSectionTimeConflictsIgnoringDays(roomId, start, end, null)
+            .filter { excludeScheduleId == null || it.id != excludeScheduleId }
+            .map {
+                ScheduleConflictResponse(
+                    conflictingScheduleId = it.id!!,
+                    teacherName = "${it.teacher.firstName} ${it.teacher.lastName}",
+                    subjectName = it.subject.name,
+                    sectionName = it.section.name,
+                    days = it.days,
+                    startTime = formatTime(it.startTime),
+                    endTime = formatTime(it.endTime),
+                    conflictReason = "Room schedule conflict"
+                )
+            }
+        return conflicts
     }
 }

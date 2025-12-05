@@ -1,8 +1,12 @@
 package com.kapston.CTU_DB_API.controller
 
 import com.kapston.CTU_DB_API.domain.entity.SchoolProfileEntity
+import com.kapston.CTU_DB_API.domain.entity.SchoolYearEntity
 import com.kapston.CTU_DB_API.model.*
 import com.kapston.CTU_DB_API.service.abstraction.SettingsService
+import com.kapston.CTU_DB_API.utility.JwtUtils
+import com.kapston.CTU_DB_API.exception.QuarterActivationException
+import com.kapston.CTU_DB_API.exception.QuarterNotFoundException
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.validation.Valid
 import org.slf4j.Logger
@@ -15,7 +19,7 @@ import org.springframework.web.bind.annotation.*
 @RestController
 @RequestMapping("/api")
 @CrossOrigin(origins = ["http://localhost:3000"], allowCredentials = "true")
-class SettingsController(private val settingsService: SettingsService) {
+class SettingsController(private val settingsService: SettingsService, private val jwtUtils: JwtUtils) {
 
     companion object {
         private val logger: Logger = LoggerFactory.getLogger(SettingsController::class.java)
@@ -32,68 +36,70 @@ class SettingsController(private val settingsService: SettingsService) {
     // School Year Endpoints
     @GetMapping("/school-year")
     @PreAuthorize("permitAll()")
-    fun getSchoolYears(): ResponseEntity<List<SchoolYear>> =
+    fun getSchoolYears(): ResponseEntity<List<SchoolYearEntity>> =
         ResponseEntity.ok(settingsService.getAllSchoolYears())
 
     @GetMapping("/school-year/active")
     @PreAuthorize("permitAll()")
-    fun getActiveSchoolYear(): ResponseEntity<SchoolYear?> =
+    fun getActiveSchoolYear(): ResponseEntity<SchoolYearEntity?> =
         ResponseEntity.ok(settingsService.getActiveSchoolYear())
 
     @GetMapping("/school-year/active-quarter")
     @PreAuthorize("permitAll()")
-    fun getActiveQuarter(): ResponseEntity<Map<String, Any>?> {
-        val activeQuarter = settingsService.getActiveQuarter()
-        val activeSchoolYear = settingsService.getActiveSchoolYear()
+    fun getActiveQuarter(): ResponseEntity<Map<String, Any?>?> {
+    val activeQuarter = settingsService.getActiveQuarter()
+    val activeSchoolYear = settingsService.getActiveSchoolYear()
 
-        return if (activeQuarter != null && activeSchoolYear != null) {
-            val response = mapOf<String, Any>(
-                "schoolYear" to "${activeSchoolYear.startDate.year}-${activeSchoolYear.endDate.year}",
-                "activeQuarter" to activeQuarter.quarter.name,
-                "quarterDetails" to mapOf<String, Any>(
-                    "id" to activeQuarter.id,
-                    "startDate" to activeQuarter.startDate,
-                    "endDate" to activeQuarter.endDate,
-                    "status" to activeQuarter.status.name
-                ),
-                "customMonths" to activeQuarter.customMonths
-            )
-            ResponseEntity.ok(response)
-        } else {
-            ResponseEntity.ok(null)
-        }
+    if (activeQuarter == null || activeSchoolYear == null) {
+        return ResponseEntity.ok(null)
+    }
+
+    // Safely extract values
+    val schoolYearStart = activeSchoolYear!!.startDate?.year ?: 0
+    val schoolYearEnd = activeSchoolYear!!.endDate?.year ?: 0
+    val quarterName = activeQuarter.quarter?.name
+    val quarterStatus = activeQuarter.status?.name
+    val quarterId = activeQuarter.id
+    val startDate = activeQuarter.startDate
+    val endDate = activeQuarter.endDate
+
+    val response = mapOf(
+        "schoolYear" to "$schoolYearStart-$schoolYearEnd",
+        "activeQuarter" to quarterName,
+        "quarterDetails" to mapOf(
+            "id" to (quarterId ?: 0), // fallback to avoid null
+            "startDate" to startDate,
+            "endDate" to endDate,
+            "status" to (quarterStatus ?: "UNKNOWN")
+        )
+    )
+
+    return ResponseEntity.ok(response)
+
     }
 
     // Quarter Management Endpoints
     @GetMapping("/school-year/{schoolYearId}/quarters")
     @PreAuthorize("permitAll()")
-    fun getQuartersBySchoolYear(@PathVariable schoolYearId: Long): ResponseEntity<List<SchoolYearQuarterDto>> {
+    fun getQuartersBySchoolYear(@PathVariable schoolYearId: Long): ResponseEntity<Map<String, Any>> {
         logger.info("Accessing quarters for school year: $schoolYearId")
-        val quarters = settingsService.getQuartersBySchoolYear(schoolYearId)
-        return ResponseEntity.ok(quarters)
-    }
-
-    @PostMapping("/school-year/quarter")
-    @PreAuthorize("permitAll()")
-    fun createQuarter(@Valid @RequestBody quarter: SchoolYearQuarter): ResponseEntity<Map<String, Any>> {
-        logger.info("Creating quarter: ${quarter.quarter} for school year: ${quarter.schoolYear.id}")
         return try {
-            val created = settingsService.createQuarter(quarter)
-            logger.info("Quarter created successfully: ${created.id}")
+            val quarters = settingsService.getQuartersBySchoolYear(schoolYearId)
+            logger.info("Successfully retrieved ${quarters.size} quarters for school year $schoolYearId")
             ResponseEntity.ok(mapOf<String, Any>(
                 "success" to true,
-                "data" to created,
-                "message" to "Quarter created successfully"
+                "data" to quarters,
+                "message" to "Quarters retrieved successfully"
             ))
-        } catch (e: IllegalArgumentException) {
-            logger.warn("Quarter creation validation failed: ${e.message}")
-            ResponseEntity.badRequest().body(mapOf<String, Any>(
+        } catch (e: RuntimeException) {
+            logger.warn("School year not found: $schoolYearId - ${e.message}")
+            ResponseEntity.status(404).body(mapOf<String, Any>(
                 "success" to false,
-                "error" to "Validation failed",
-                "message" to (e.message ?: "Validation failed")
+                "error" to "Not found",
+                "message" to (e.message ?: "School year not found")
             ))
         } catch (e: Exception) {
-            logger.error("Failed to create quarter", e)
+            logger.error("Failed to retrieve quarters for school year $schoolYearId", e)
             ResponseEntity.status(500).body(mapOf<String, Any>(
                 "success" to false,
                 "error" to "Internal server error",
@@ -102,10 +108,92 @@ class SettingsController(private val settingsService: SettingsService) {
         }
     }
 
+    @PostMapping("/school-year/quarter")
+    @PreAuthorize("hasRole('ADMIN')")
+    fun createQuarter(@Valid @RequestBody quarter: SchoolYearQuarter): ResponseEntity<Map<String, Any>> {
+        logger.info("Creating quarter: ${quarter.quarter} for school year: ${quarter.schoolYear?.id ?: "unknown"}")
+        return try {
+            val created = settingsService.createQuarter(quarter)
+            logger.info("Quarter created successfully: ${created.id}")
+            ResponseEntity.ok(mapOf<String, Any>(
+                "success" to true,
+                "data" to created,
+                "message" to "Quarter created successfully"
+            ))
+        } catch (e: QuarterActivationException) {
+            logger.warn("Quarter creation validation failed: ${e.message}")
+            ResponseEntity.badRequest().body(mapOf<String, Any>(
+                "success" to false,
+                "error" to "Validation failed",
+                "message" to (e.message ?: "Validation failed")
+            ))
+        } catch (e: QuarterNotFoundException) {
+            logger.error("Quarter creation failed - school year not found: ${e.message}", e)
+            ResponseEntity.status(404).body(mapOf<String, Any>(
+                "success" to false,
+                "error" to "Not found",
+                "message" to (e.message ?: "School year not found")
+            ))
+        } catch (e: Exception) {
+            logger.error("Unexpected error during quarter creation", e)
+            ResponseEntity.status(500).body(mapOf<String, Any>(
+                "success" to false,
+                "error" to "Internal server error",
+                "message" to (e.message ?: "Failed to create quarter")
+            ))
+        }
+    }
+    
     @PatchMapping("/school-year/quarter/{id}/activate")
     @PreAuthorize("hasRole('ADMIN')")
-    fun activateQuarter(@PathVariable id: Long): ResponseEntity<SchoolYearQuarter> =
-        ResponseEntity.ok(settingsService.activateQuarter(id))
+    fun activateQuarter(
+        @PathVariable id: Long
+    ): ResponseEntity<Map<String, Any>> {
+        logger.info("🔐 Activate quarter endpoint accessed for quarter ID: $id")
+
+        // Log authenticated user's role for debugging
+        val auth = SecurityContextHolder.getContext().authentication
+        logger.info("Authenticated user: ${auth?.name}, Authorities: ${auth?.authorities}")
+
+    return try {
+        val activatedQuarter = settingsService.activateQuarter(id)
+        logger.info("✅ Quarter $id activated successfully")
+        ResponseEntity.ok(
+            mapOf<String, Any>(
+                "success" to true,
+                "data" to activatedQuarter,
+                "message" to "Quarter activated successfully"
+            )
+        )
+    } catch (e: IllegalArgumentException) {
+        logger.warn("❌ Quarter activation failed - invalid quarter ID: $id - ${e.message}")
+        ResponseEntity.badRequest().body(
+            mapOf<String, Any>(
+                "success" to false,
+                "error" to "Invalid quarter",
+                "message" to (e.message ?: "Quarter not found or invalid")
+            )
+        )
+    } catch (e: RuntimeException) {
+        logger.error("❌ Quarter activation failed for ID: $id", e)
+        ResponseEntity.status(404).body(
+            mapOf<String, Any>(
+                "success" to false,
+                "error" to "Not found",
+                "message" to (e.message ?: "Quarter not found")
+            )
+        )
+    } catch (e: Exception) {
+        logger.error("❌ Unexpected error during quarter activation for ID: $id", e)
+        ResponseEntity.status(500).body(
+            mapOf<String, Any>(
+                "success" to false,
+                "error" to "Internal server error",
+                "message" to (e.message ?: "Failed to activate quarter")
+            )
+        )
+    }
+}
 
     @PatchMapping("/school-year/quarter/{id}/close")
     @PreAuthorize("hasRole('ADMIN')")
@@ -120,17 +208,41 @@ class SettingsController(private val settingsService: SettingsService) {
     ): ResponseEntity<SchoolYearQuarter> =
         ResponseEntity.ok(settingsService.updateQuarterStatus(id, status))
 
-    @PatchMapping("/school-year/quarter/{id}/months")
+
+    @DeleteMapping("/school-year/quarter/{id}")
     @PreAuthorize("hasRole('ADMIN')")
-    fun updateQuarterMonths(
-        @PathVariable id: Long,
-        @RequestBody customMonths: Set<Int>
-    ): ResponseEntity<SchoolYearQuarter> =
-        ResponseEntity.ok(settingsService.updateQuarterMonths(id, customMonths))
+    fun deleteQuarter(@PathVariable id: Long): ResponseEntity<Map<String, Any>> {
+        return try {
+            settingsService.deleteQuarter(id)
+            ResponseEntity.ok(mapOf<String, Any>(
+                "success" to true,
+                "message" to "Quarter deleted successfully"
+            ))
+        } catch (e: IllegalArgumentException) {
+            ResponseEntity.badRequest().body(mapOf<String, Any>(
+                "success" to false,
+                "error" to "Validation failed",
+                "message" to (e.message ?: "Validation failed")
+            ))
+        } catch (e: RuntimeException) {
+            ResponseEntity.badRequest().body(mapOf<String, Any>(
+                "success" to false,
+                "error" to "Not found",
+                "message" to (e.message ?: "Not found")
+            ))
+        } catch (e: Exception) {
+            logger.error("Failed to delete quarter", e)
+            ResponseEntity.status(500).body(mapOf<String, Any>(
+                "success" to false,
+                "error" to "Internal server error",
+                "message" to (e.message ?: "Unknown error occurred")
+            ))
+        }
+    }
 
     @PostMapping("/school-year")
     @PreAuthorize("hasRole('ADMIN')")
-    fun createSchoolYear(@Valid @RequestBody schoolYear: SchoolYear): ResponseEntity<Map<String, Any>> {
+    fun createSchoolYear(@Valid @RequestBody schoolYear: SchoolYearEntity): ResponseEntity<Map<String, Any>> {
         return try {
             val created = settingsService.createSchoolYear(schoolYear)
             ResponseEntity.ok(mapOf<String, Any>(
@@ -188,7 +300,7 @@ class SettingsController(private val settingsService: SettingsService) {
 
     @PatchMapping("/school-year/{id}/archive")
     @PreAuthorize("hasRole('ADMIN')")
-    fun archiveSchoolYear(@PathVariable id: Long): ResponseEntity<SchoolYear> =
+    fun archiveSchoolYear(@PathVariable id: Long): ResponseEntity<SchoolYearEntity> =
         ResponseEntity.ok(settingsService.archiveSchoolYear(id))
 
     @DeleteMapping("/school-year/{id}")

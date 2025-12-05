@@ -1,6 +1,7 @@
 import { apiClient } from '@/lib/api-client';
 
 import { SchoolYear, SchoolProfile, SecuritySettings, NotificationTemplate, BackupPoint, ActiveQuarterResponse, SchoolYearQuarter } from '@/types/settings';
+import { TeacherAdviserSettings } from '@/types/teacher-settings';
 
 class SettingsService {
   // School Year Management
@@ -55,7 +56,6 @@ class SettingsService {
 
   // School Profile Management
   async getSchoolProfile(): Promise<SchoolProfile> {
-    // Check cache first to avoid repeated API calls
     const cached = localStorage.getItem('school_profile_cache');
     if (cached) {
       try {
@@ -70,10 +70,8 @@ class SettingsService {
       }
     }
 
-    // Fetch fresh data
     const { data } = await apiClient.get<SchoolProfile>('/api/school-profile');
 
-    // Cache the result
     try {
       localStorage.setItem('school_profile_cache', JSON.stringify({
         data,
@@ -110,7 +108,6 @@ class SettingsService {
     } catch (error) {
       console.error('Error fetching security settings:', error);
 
-      // Provide user-friendly error messages
       if (error instanceof Error) {
         if (error.message.includes('401')) {
           throw new Error('Unauthorized: Please log in again');
@@ -121,15 +118,12 @@ class SettingsService {
         }
       }
 
-      // Re-throw the error instead of returning default settings
-      // This prevents silent failures and ensures proper error handling
       throw error;
     }
   }
 
   async updateSecuritySettings(settings: Partial<SecuritySettings>): Promise<SecuritySettings> {
     try {
-      // Client-side validation before API call
       if (settings.passwordMinLength !== undefined &&
           (settings.passwordMinLength < 8 || settings.passwordMinLength > 128)) {
         throw new Error('Password minimum length must be between 8 and 128 characters');
@@ -153,7 +147,6 @@ class SettingsService {
     } catch (error) {
       console.error('Error updating security settings:', error);
 
-      // Provide user-friendly error messages
       if (error instanceof Error) {
         if (error.message.includes('400')) {
           throw new Error('Invalid input: Please check your settings values');
@@ -182,7 +175,6 @@ class SettingsService {
     } catch (error) {
       console.error('Error deleting security settings:', error);
 
-      // Provide user-friendly error messages
       if (error instanceof Error) {
         if (error.message.includes('401')) {
           throw new Error('Unauthorized: Please log in again');
@@ -206,9 +198,7 @@ class SettingsService {
   }
 
   async getTemplatesByCategory(category: string): Promise<NotificationTemplate[]> {
-    const { data } = await apiClient.get<NotificationTemplate[]>(
-      `/api/notifications/templates/category/${category}`
-    );
+    const { data } = await apiClient.get<NotificationTemplate[]>(`/api/notifications/templates/category/${category}`);
     return data;
   }
 
@@ -217,14 +207,8 @@ class SettingsService {
     return data;
   }
 
-  async updateTemplate(
-    id: number,
-    template: Partial<NotificationTemplate>
-  ): Promise<NotificationTemplate> {
-    const { data } = await apiClient.patch<NotificationTemplate>(
-      `/api/notifications/templates/${id}`,
-      template
-    );
+  async updateTemplate(id: number, template: Partial<NotificationTemplate>): Promise<NotificationTemplate> {
+    const { data } = await apiClient.patch<NotificationTemplate>(`/api/notifications/templates/${id}`, template);
     return data;
   }
 
@@ -244,10 +228,7 @@ class SettingsService {
   }
 
   async completeBackup(id: number, size: number, filePath: string): Promise<BackupPoint> {
-    const { data } = await apiClient.patch<BackupPoint>(`/api/system/backup/${id}/complete`, {
-      size,
-      filePath,
-    });
+    const { data } = await apiClient.patch<BackupPoint>(`/api/system/backup/${id}/complete`, { size, filePath });
     return data;
   }
 
@@ -274,53 +255,38 @@ class SettingsService {
 
   async getQuartersBySchoolYear(schoolYearId: number): Promise<SchoolYearQuarter[]> {
     console.log('🔍 Making request to quarters endpoint for school year:', schoolYearId);
-    const { data } = await apiClient.get<SchoolYearQuarter[]>(`/api/school-year/${schoolYearId}/quarters`);
-    return data;
+    const { data } = await apiClient.get<{ success: boolean; data: SchoolYearQuarter[]; message?: string; error?: string }>(`/api/school-year/${schoolYearId}/quarters`);
+
+    if (!data.success) {
+      throw new Error(data.error || data.message || 'Failed to fetch quarters');
+    }
+
+    return data.data;
   }
 
-  async createQuarter(quarter: Omit<SchoolYearQuarter, 'id'>): Promise<SchoolYearQuarter> {
-    console.log('Creating quarter with data:', quarter);
-    try {
-      const { data } = await apiClient.post<{ success: boolean; data: SchoolYearQuarter; message?: string; error?: string }>(
-        '/api/school-year/quarter',
-        quarter
-      );
+  async createQuarter(schoolYearId: number, quarter: { quarter: 'Q1' | 'Q2' | 'Q3' | 'Q4', startDate: string, endDate: string }): Promise<SchoolYearQuarter> {
+    const { data } = await apiClient.post<{ success: boolean; data: SchoolYearQuarter; message?: string; error?: string }>(
+      `/api/school-year/${schoolYearId}/quarter`,
+      quarter
+    );
 
-      if (!data.success) {
-        throw new Error(data.error || data.message || 'Failed to create quarter');
-      }
-
-      return data.data;
-    } catch (error: any) {
-      console.error('Quarter creation failed:', error);
-
-      // Provide specific error messages for different failure types
-      if (error.status === 400) {
-        // Validation error - extract specific validation message
-        const errorMessage = error.response?.data?.message ||
-                            error.response?.data?.error ||
-                            'Validation failed. Please check your input data.';
-        throw new Error(errorMessage);
-      } else if (error.status === 401) {
-        throw new Error('Authentication failed. Please log in again.');
-      } else if (error.status === 403) {
-        throw new Error('Access denied. You need administrator privileges to create quarters.');
-      } else if (error.status === 500) {
-        throw new Error('Server error. Please try again later.');
-      }
-
-      // Extract meaningful error message from backend response
-      const errorMessage = error.response?.data?.message ||
-                          error.response?.data?.error ||
-                          error.message ||
-                          'Failed to create quarter';
-      throw new Error(errorMessage);
+    if (!data.success) {
+      throw new Error(data.error || data.message || 'Failed to create quarter');
     }
+
+    return data.data;
   }
 
   async activateQuarter(id: number): Promise<SchoolYearQuarter> {
-    const { data } = await apiClient.patch<SchoolYearQuarter>(`/api/school-year/quarter/${id}/activate`);
-    return data;
+    const { data } = await apiClient.patch<{ success: boolean; data: SchoolYearQuarter; message?: string; error?: string }>(
+      `/api/school-year/quarter/${id}/activate`
+    );
+
+    if (!data.success) {
+      throw new Error(data.error || data.message || 'Failed to activate quarter');
+    }
+
+    return data.data;
   }
 
   async closeQuarter(id: number): Promise<SchoolYearQuarter> {
@@ -333,14 +299,50 @@ class SettingsService {
     return data;
   }
 
-  async updateQuarterMonths(id: number, customMonths: number[]): Promise<SchoolYearQuarter> {
+  async updateQuarter(id: number, quarter: Partial<Pick<SchoolYearQuarter, 'quarter' | 'startDate' | 'endDate'>> & { quarter?: 'Q1' | 'Q2' | 'Q3' | 'Q4' }): Promise<SchoolYearQuarter> {
     const { data } = await apiClient.patch<{ success: boolean; data: SchoolYearQuarter; message?: string; error?: string }>(
-      `/api/school-year/quarter/${id}/months`,
-      { customMonths }
+      `/api/school-year/quarter/${id}`,
+      quarter
     );
 
     if (!data.success) {
-      throw new Error(data.error || data.message || 'Failed to update quarter months');
+      throw new Error(data.error || data.message || 'Failed to update quarter');
+    }
+
+    return data.data;
+  }
+
+  async deleteQuarter(id: number): Promise<void> {
+    const { data } = await apiClient.delete<{ success: boolean; message?: string; error?: string }>(
+      `/api/school-year/quarter/${id}`
+    );
+
+    if (!data.success) {
+      throw new Error(data.error || data.message || 'Failed to delete quarter');
+    }
+  }
+
+  // Teacher-Adviser Settings
+  async getTeacherSettings(): Promise<TeacherAdviserSettings> {
+    const { data } = await apiClient.get<{ success: boolean; data: TeacherAdviserSettings; message?: string; error?: string }>(
+      '/api/teacher/settings'
+    );
+
+    if (!data.success) {
+      throw new Error(data.error || data.message || 'Failed to fetch teacher settings');
+    }
+
+    return data.data;
+  }
+
+  async updateTeacherSettings(settings: TeacherAdviserSettings): Promise<TeacherAdviserSettings> {
+    const { data } = await apiClient.put<{ success: boolean; data: TeacherAdviserSettings; message?: string; error?: string }>(
+      '/api/teacher/settings',
+      settings
+    );
+
+    if (!data.success) {
+      throw new Error(data.error || data.message || 'Failed to update teacher settings');
     }
 
     return data.data;

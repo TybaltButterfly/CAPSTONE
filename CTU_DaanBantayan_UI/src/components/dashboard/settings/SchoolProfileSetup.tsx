@@ -10,7 +10,8 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useSettings } from "@/contexts/settings.context";
 import { settingsService } from "@/services/settings.service";
 import { SchoolProfile } from "@/types/settings";
-import { Loader2, AlertCircle } from "lucide-react";
+import { Loader2, AlertCircle, Sun, Moon } from "lucide-react";
+import { useTheme } from "next-themes";
 
 export function SchoolProfileSetup() {
   const { schoolProfile, loading, error, refreshSettings } = useSettings();

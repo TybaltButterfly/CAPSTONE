@@ -13,6 +13,7 @@ import {
   IconChalkboard,
   IconBriefcase,
   IconPackage,
+  IconBell,
 } from "@tabler/icons-react";
 
 import {
@@ -34,7 +35,6 @@ export type NavigationItem =
   | "manage-subjects"
   | "manage-class-list"
   | "manage-class-list:"
-  | "manage-quarter-packages"
   | "teacher-loads"
   | "monitor-records"
   | "attendance-overview"
@@ -47,6 +47,9 @@ export type NavigationItem =
   | "profile"
   | "request-corrections"
   | "adviser-dashboard"
+  | "validate-records"
+  | "advisory-class-list"
+  | "student-feedback-responses"
   | string; // Allow parameterized navigation like "manage-class-list:sectionId"
 
 interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
@@ -127,42 +130,6 @@ export function AppSidebar({
                   </SidebarMenuItem>
                   <SidebarMenuItem>
                     <SidebarMenuButton
-                      onClick={() => handleNavigation("respond-feedback")}
-                      className={
-                        activeItem === "respond-feedback"
-                          ? "bg-sidebar-accent text-sidebar-accent-foreground"
-                          : "cursor-pointer"
-                      }>
-                      <IconReport />
-                      <span>Respond to Feedback</span>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                  <SidebarMenuItem>
-                    <SidebarMenuButton
-                      onClick={() => handleNavigation("acknowledgements")}
-                      className={
-                        activeItem === "acknowledgements"
-                          ? "bg-sidebar-accent text-sidebar-accent-foreground"
-                          : "cursor-pointer"
-                      }>
-                      <IconSettings />
-                      <span>Acknowledgements</span>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                  <SidebarMenuItem>
-                    <SidebarMenuButton
-                      onClick={() => handleNavigation("profile")}
-                      className={
-                        activeItem === "profile"
-                          ? "bg-sidebar-accent text-sidebar-accent-foreground"
-                          : "cursor-pointer"
-                      }>
-                      <IconUsers />
-                      <span>Profile</span>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                  <SidebarMenuItem>
-                    <SidebarMenuButton
                       onClick={() => handleNavigation("request-corrections")}
                       className={
                         activeItem === "request-corrections"
@@ -170,7 +137,31 @@ export function AppSidebar({
                           : "cursor-pointer"
                       }>
                       <IconChalkboard />
-                      <span>Request Corrections</span>
+                      <span>Request Record Corrections</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      onClick={() => handleNavigation("notifications")}
+                      className={
+                        activeItem === "notifications"
+                          ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                          : "cursor-pointer"
+                      }>
+                      <IconBell />
+                      <span>Notifications</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      onClick={() => handleNavigation("settings")}
+                      className={
+                        activeItem === "settings"
+                          ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                          : "cursor-pointer"
+                      }>
+                      <IconSettings />
+                      <span>Settings</span>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
                 </SidebarMenu>
@@ -282,38 +273,14 @@ export function AppSidebar({
                       </SidebarMenuItem>
                       <SidebarMenuItem>
                         <SidebarMenuButton
-                          onClick={() => handleNavigation("manage-quarter-packages")}
+                          onClick={() => handleNavigation("my-quarter-package")}
                           className={
-                            activeItem === "manage-quarter-packages"
+                            activeItem === "my-quarter-package"
                               ? "bg-sidebar-accent text-sidebar-accent-foreground"
                               : "cursor-pointer"
                           }>
                           <IconPackage />
-                          <span>Manage Quarter Packages</span>
-                        </SidebarMenuButton>
-                      </SidebarMenuItem>
-                      <SidebarMenuItem>
-                        <SidebarMenuButton
-                          onClick={() => handleNavigation("save-options")}
-                          className={
-                            activeItem === "save-options"
-                              ? "bg-sidebar-accent text-sidebar-accent-foreground"
-                              : "cursor-pointer"
-                          }>
-                          <IconSettings />
-                          <span>Save Options</span>
-                        </SidebarMenuButton>
-                      </SidebarMenuItem>
-                      <SidebarMenuItem>
-                        <SidebarMenuButton
-                          onClick={() => handleNavigation("status")}
-                          className={
-                            activeItem === "status"
-                              ? "bg-sidebar-accent text-sidebar-accent-foreground"
-                              : "cursor-pointer"
-                          }>
-                          <IconReport />
-                          <span>Status</span>
+                          <span>My Quarter Package</span>
                         </SidebarMenuButton>
                       </SidebarMenuItem>
                     </>
@@ -367,42 +334,82 @@ export function AppSidebar({
             <SidebarGroup>
               <SidebarGroupLabel>Adviser</SidebarGroupLabel>
               <SidebarMenu>
-                {/* Empty for now as requested */}
-              </SidebarMenu>
+                <SidebarMenuItem>
+                  <SidebarMenuButton
+                    onClick={() => {
+                      console.log("🔄 AppSidebar - Validate Records clicked");
+                      handleNavigation("validate-records");
+                    }}
+                    className={
+                      activeItem === "validate-records"
+                        ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                        : "cursor-pointer"
+                    }>
+                    <IconFileDescription />
+                    <span>Validate Records</span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+                <SidebarMenuItem>
+                  <SidebarMenuButton
+                    onClick={() => handleNavigation("advisory-class-list")}
+                    className={
+                      activeItem === "advisory-class-list"
+                        ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                        : "cursor-pointer"
+                    }>
+                    <IconListDetails />
+                    <span>Advisory Class List</span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+                <SidebarMenuItem>
+                      <SidebarMenuButton
+                          onClick={() => handleNavigation("student-feedback-responses")}
+                          className={
+                            activeItem === "student-feedback-responses"
+                              ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                              : "cursor-pointer"
+                          }>
+                          <IconBell />
+                          <span>Student Feedback Responses</span>
+                      </SidebarMenuButton>
+                   </SidebarMenuItem>
+                </SidebarMenu>
             </SidebarGroup>
           )}
 
-          {/* Reports and Settings */}
-          <SidebarGroup>
-            <SidebarGroupLabel>Reports and Settings</SidebarGroupLabel>
-            <SidebarMenu>
-              <SidebarMenuItem>
-                <SidebarMenuButton
-                  onClick={() => handleNavigation("reports")}
-                  className={
-                    activeItem === "reports"
-                      ? "bg-sidebar-accent text-sidebar-accent-foreground"
-                      : "cursor-pointer"
-                  }>
-                  <IconReport />
-                  <span>Reports</span>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
+          {/* Reports and Settings - Only for non-students */}
+          {role !== "STUDENT" && (
+            <SidebarGroup>
+              <SidebarGroupLabel>Reports and Settings</SidebarGroupLabel>
+              <SidebarMenu>
+                <SidebarMenuItem>
+                  <SidebarMenuButton
+                    onClick={() => handleNavigation("reports")}
+                    className={
+                      activeItem === "reports"
+                        ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                        : "cursor-pointer"
+                    }>
+                    <IconReport />
+                    <span>Reports</span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
 
-              <SidebarMenuItem>
-                <SidebarMenuButton
-                  onClick={() => handleNavigation("settings")}
-                  className={
-                    activeItem === "settings"
-                      ? "bg-sidebar-accent text-sidebar-accent-foreground"
-                      : "cursor-pointer"
-                  }>
-                  <IconSettings />
-                  <span>Settings</span>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            </SidebarMenu>
-          </SidebarGroup>
+                <SidebarMenuItem>
+                  <SidebarMenuButton
+                    onClick={() => handleNavigation("settings")}
+                    className={
+                      activeItem === "settings"
+                        ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                        : "cursor-pointer"
+                    }>
+                    <IconSettings />
+                    <span>Settings</span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              </SidebarMenu>
+            </SidebarGroup>
+          )}
         </SidebarContent>
       </Sidebar>
     </>

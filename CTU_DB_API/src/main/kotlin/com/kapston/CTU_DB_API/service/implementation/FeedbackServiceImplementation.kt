@@ -33,7 +33,7 @@ class FeedbackServiceImplementation(
 
         // Check for existing feedback record
         val existingFeedback = feedbackRepository.findByStudentAndSectionAndQuarter(
-            studentId, sectionId, Quarter.valueOf(quarter.uppercase())
+            studentId, sectionId, Quarter.fromString(quarter)
         )
 
         if (existingFeedback != null) {
@@ -48,7 +48,7 @@ class FeedbackServiceImplementation(
         val feedbackEntity = FeedbackEntity(
             student = student,
             section = section,
-            quarter = Quarter.valueOf(quarter.uppercase()),
+            quarter = Quarter.fromString(quarter),
             feedback = feedback
         )
 
@@ -62,7 +62,7 @@ class FeedbackServiceImplementation(
         sectionId: UUID,
         quarter: String
     ): FeedbackResponse? {
-        val quarterEnum = Quarter.valueOf(quarter.uppercase())
+        val quarterEnum = Quarter.fromString(quarter)
         val feedback = feedbackRepository.findByStudentAndSectionAndQuarter(studentId, sectionId, quarterEnum)
         return feedback?.toResponse()
     }
@@ -72,7 +72,7 @@ class FeedbackServiceImplementation(
         sectionId: UUID,
         quarter: String
     ): List<FeedbackResponse> {
-        val quarterEnum = Quarter.valueOf(quarter.uppercase())
+        val quarterEnum = Quarter.fromString(quarter)
         return feedbackRepository.findBySectionAndQuarter(sectionId, quarterEnum)
             .map { it.toResponse() }
     }
@@ -100,6 +100,48 @@ class FeedbackServiceImplementation(
         feedbackRepository.deleteById(feedbackId)
     }
 
+    @Transactional
+    override fun addStudentResponse(
+        feedbackId: UUID,
+        response: String
+    ): FeedbackResponse {
+        val feedbackEntity = feedbackRepository.findById(feedbackId)
+            .orElseThrow { IllegalArgumentException("Feedback record not found") }
+
+        feedbackEntity.studentResponse = response
+        feedbackEntity.responseReviewed = false
+        feedbackEntity.updatedAt = java.time.LocalDateTime.now()
+
+        val saved = feedbackRepository.save(feedbackEntity)
+        return saved.toResponse()
+    }
+
+    @Transactional
+    override fun markResponseReviewed(feedbackId: UUID): FeedbackResponse {
+        val feedbackEntity = feedbackRepository.findById(feedbackId)
+            .orElseThrow { IllegalArgumentException("Feedback record not found") }
+
+        feedbackEntity.responseReviewed = true
+        feedbackEntity.updatedAt = java.time.LocalDateTime.now()
+
+        val saved = feedbackRepository.save(feedbackEntity)
+        return saved.toResponse()
+    }
+
+    @Transactional(readOnly = true)
+    override fun getFeedbackWithResponsesForTeacher(): List<FeedbackResponse> {
+        return feedbackRepository.findAll()
+            .filter { it.studentResponse != null }
+            .map { it.toResponse() }
+    }
+
+    @Transactional(readOnly = true)
+    override fun getFeedbackWithResponsesForAdviser(): List<FeedbackResponse> {
+        return feedbackRepository.findAll()
+            .filter { it.studentResponse != null && !it.responseReviewed }
+            .map { it.toResponse() }
+    }
+
     private fun FeedbackEntity.toResponse(): FeedbackResponse = FeedbackResponse(
         id = id!!,
         studentId = student.id!!,
@@ -108,6 +150,8 @@ class FeedbackServiceImplementation(
         sectionName = section.name,
         quarter = quarter,
         feedback = feedback,
+        studentResponse = studentResponse,
+        responseReviewed = responseReviewed,
         createdAt = createdAt!!,
         updatedAt = updatedAt
     )

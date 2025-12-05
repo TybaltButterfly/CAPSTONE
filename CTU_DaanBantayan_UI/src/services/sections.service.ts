@@ -43,7 +43,7 @@ class SectionsService {
     sectionData: UpdateSectionRequest
   ): Promise<string> {
     try {
-      const response = await apiClient.post<ApiSuccessResponse>(
+      const response = await apiClient.put<ApiSuccessResponse>(
         `/api/sections/${id}`,
         sectionData
       );

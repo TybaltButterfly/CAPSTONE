@@ -76,9 +76,16 @@ export function SchoolYearSetup() {
     setSuccessMessage(null);
     setIsCreating(true);
     try {
+      const startDate = formData.get("startDate") as string;
+      const endDate = formData.get("endDate") as string;
+      const startYear = new Date(startDate).getFullYear();
+      const endYear = new Date(endDate).getFullYear();
+      const yearRange = `${startYear}-${endYear}`;
+
       const newYear = {
-        startDate: formData.get("startDate") as string,
-        endDate: formData.get("endDate") as string,
+        yearRange,
+        startDate,
+        endDate,
         termType: "QUARTER" as const,
         isActive: false,
         isArchived: false,

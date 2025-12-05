@@ -32,7 +32,7 @@ interface User extends BaseItem {
   gradeLevel?: string;
   section?: string;
   profileStatus?: string; // Profile completion status
-  contactNumber?: string; // Contact number from profile
+  contactNumber?: string | null; // Contact number from profile
   uuid?: string; // User UUID for API calls
   profileId?: string; // Profile UUID for reference
 }
@@ -53,20 +53,7 @@ const userColumns: TableColumn[] = [
 
 // Form fields configuration
 const getUserFormFields = (sections: Section[], isEdit: boolean = false, item?: BaseItem, formData?: Record<string, unknown>): FormField[] => {
-  const fields: FormField[] = [
-    {
-      key: "name",
-      label: "Name",
-      type: "text",
-      required: true,
-    },
-    {
-      key: "email",
-      label: "Email",
-      type: "email",
-      required: true,
-    },
-  ];
+  const fields: FormField[] = [];
 
   // Only include role field when adding a new user, not when editing
   if (!isEdit) {
@@ -79,17 +66,53 @@ const getUserFormFields = (sections: Section[], isEdit: boolean = false, item?: 
     });
   }
 
-  // Section field only for students (grade level is derived from section)
+  // Get selected role for conditional fields
   const selectedRole = isEdit ? (item as User)?.role : (formData?.role as string);
   const isStudent = selectedRole === "STUDENT";
+
   if (isStudent) {
-    fields.push({
-      key: "section",
-      label: "Section",
-      type: "select",
-      required: true,
-      options: sections.map(section => `${section.gradeLevel}-${section.name}`), // Display as "Grade-Section"
-    });
+    // Student-specific fields - simplified for profile completion modal
+    fields.push(
+      {
+        key: "name",
+        label: "Full Name (e.g. First-Middle-Last optional suffix)",
+        type: "text",
+        required: true,
+        placeholder: "Enter full name",
+      },
+      {
+        key: "email",
+        label: "Email",
+        type: "email",
+        required: true,
+        placeholder: "Enter email",
+      },
+      {
+        key: "section",
+        label: "Section",
+        type: "select",
+        required: true,
+        options: sections.map(section => `${section.gradeLevel}-${section.name}`), // Display as "Grade-Section"
+      }
+    );
+  } else {
+    // Non-student fields (admin/teacher)
+    fields.push(
+      {
+        key: "name",
+        label: "Name",
+        type: "text",
+        required: true,
+        placeholder: "Enter name",
+      },
+      {
+        key: "email",
+        label: "Email",
+        type: "email",
+        required: true,
+        placeholder: "Enter email",
+      }
+    );
   }
 
   return fields;
@@ -106,7 +129,7 @@ const getUserFilterOptions = (sections: Section[]): FilterOption[] => [
 ];
 
 // Helper function to format contact number for display (09XX XXX XXXX)
-const formatContactNumber = (contactNumber: string | undefined): string => {
+const formatContactNumber = (contactNumber: string | null | undefined): string => {
   if (!contactNumber || contactNumber.length !== 11 || !contactNumber.startsWith("09")) {
     return contactNumber || "";
   }
@@ -407,7 +430,7 @@ setUsers(transformedUsers);
       throw new Error(errorMessage);
     }
   };
-
+  
   const handleEditUser = async (id: string | number, userData: Partial<User>): Promise<void> => {
     try {
       setError(null);
@@ -501,7 +524,7 @@ setUsers(transformedUsers);
               lastName: lastName,
               gender: Gender.MALE,
               birthDate: new Date().toISOString().split("T")[0],
-              contactNumber: "",
+              contactNumber: undefined,
               address: "",
             }
           );
@@ -622,10 +645,11 @@ setUsers(transformedUsers);
     const user = users.find(u => u.id === id);
     if (!user) return;
 
-    // Check if this user is an adviser in any section
-    const adviserSections = sections.filter(
+    // Check if this user is a TEACHER and an adviser in any section
+    // Students cannot be advisers, so only check for teachers
+    const adviserSections = user.role === "TEACHER" ? sections.filter(
       section => section.adviser?.id === user.profileId
-    );
+    ) : [];
 
     if (adviserSections.length > 0) {
       // Open special adviser deletion dialog

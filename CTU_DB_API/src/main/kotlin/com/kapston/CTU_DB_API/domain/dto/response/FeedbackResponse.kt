@@ -12,6 +12,8 @@ data class FeedbackResponse(
     val sectionName: String,
     val quarter: Quarter,
     val feedback: String,
+    val studentResponse: String?,
+    val responseReviewed: Boolean,
     val createdAt: LocalDateTime,
     val updatedAt: LocalDateTime?
 )

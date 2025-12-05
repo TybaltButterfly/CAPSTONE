@@ -124,11 +124,7 @@ class ReportsServiceImplementation(
             return emptyList()
         }
 
-        // Get custom months for the active quarter
-        val activeQuarter = settingsService.getActiveQuarter()
-        val customMonths = activeQuarter?.customMonths?.takeIf { it.isNotEmpty() }
-
-        val rawData = reportsRepository.getTeacherLoadSummary(teacherId, effectiveQuarter, customMonths)
+        val rawData = reportsRepository.getTeacherLoadSummary(teacherId, effectiveQuarter)
         return rawData.map { row ->
             TeacherLoadReportResponse(
                 teacherId = row[0] as String,
@@ -150,11 +146,7 @@ class ReportsServiceImplementation(
             return emptyList()
         }
 
-        // Get custom months for the active quarter
-        val activeQuarter = settingsService.getActiveQuarter()
-        val customMonths = activeQuarter?.customMonths?.takeIf { it.isNotEmpty() }
-
-        val rawData = reportsRepository.getTeacherLoadSummaryByQuarter(teacherId, effectiveQuarter, customMonths)
+        val rawData = reportsRepository.getTeacherLoadSummaryByQuarter(teacherId, effectiveQuarter)
         return rawData.map { row ->
             TeacherLoadReportResponse(
                 teacherId = row[0] as String,

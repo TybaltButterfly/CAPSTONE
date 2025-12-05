@@ -2,24 +2,20 @@ package com.kapston.CTU_DB_API.controller
 
 import com.kapston.CTU_DB_API.domain.dto.request.LoginRequest
 import com.kapston.CTU_DB_API.domain.dto.response.LoginResponse
+import com.kapston.CTU_DB_API.domain.dto.response.UserResponse
+import com.kapston.CTU_DB_API.domain.dto.response.toResponse
 import com.kapston.CTU_DB_API.service.abstraction.AuthenticationService
+import com.kapston.CTU_DB_API.service.abstraction.SectionService
 import com.kapston.CTU_DB_API.service.abstraction.UserService
-import com.kapston.CTU_DB_API.utility.JwtUtils
 import com.kapston.CTU_DB_API.utility.CookieUtils
+import com.kapston.CTU_DB_API.utility.JwtUtils
 import jakarta.servlet.http.HttpServletResponse
+import jakarta.servlet.http.HttpServletRequest
 import jakarta.validation.Valid
 import org.slf4j.LoggerFactory
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
-import org.springframework.web.bind.annotation.CookieValue
-import org.springframework.web.bind.annotation.CrossOrigin
-import org.springframework.web.bind.annotation.DeleteMapping
-import org.springframework.web.bind.annotation.GetMapping
-import org.springframework.web.bind.annotation.PostMapping
-import org.springframework.web.bind.annotation.RequestBody
-import org.springframework.web.bind.annotation.RequestMapping
-import org.springframework.web.bind.annotation.RequestParam
-import org.springframework.web.bind.annotation.RestController
+import org.springframework.web.bind.annotation.*
 import java.util.UUID
 
 @RestController
@@ -27,77 +23,189 @@ import java.util.UUID
 @CrossOrigin(origins = ["http://localhost:3000"], allowCredentials = "true")
 class AuthController(
     private val userService: UserService,
-    private val cookieUtils: CookieUtils,
     private val authenticationService: AuthenticationService,
+    private val sectionService: SectionService,
     private val jwtUtils: JwtUtils,
+    private val cookieUtils: CookieUtils,
+    private val passwordMigration: com.kapston.CTU_DB_API.utility.PasswordMigration
 ) {
     private val logger = LoggerFactory.getLogger(AuthController::class.java)
+
+    // ✅ Login endpoint
     @PostMapping("/session")
-    fun login(@Valid @RequestBody user: LoginRequest, response: HttpServletResponse): ResponseEntity<LoginResponse> {
-        try {
+    fun login(
+        @Valid @RequestBody user: LoginRequest,
+        request: HttpServletRequest,
+        response: HttpServletResponse
+    ): ResponseEntity<LoginResponse> {
+        // Expire any old cookies first
+        response.addCookie(cookieUtils.createExpiredJwtCookie())
+        response.addCookie(cookieUtils.createExpiredRefreshCookie())
+
+        return try {
             logger.info("🔐 Login attempt for email: ${user.email}")
 
-            val userResponse = userService.authenticate(user)
+            // Authenticate credentials and get LoginResponse
+            val loginResponse: LoginResponse = userService.authenticate(user)
 
-            val accessToken = userResponse.authorization?.hashedAccessToken ?: throw RuntimeException("Authorization tokens are null")
+            // Remove any old tokens
+            authenticationService.logoutByUserId(loginResponse.userResponse.id)
 
-            val cookie = cookieUtils.createJwtCookie(accessToken)
-            response.addCookie(cookie)
+            // Generate and save new JWT + refresh tokens
+            val tokenEntity = authenticationService.generateAndSaveTokens(
+                loginResponse.userResponse.id,
+                loginResponse.userResponse.role.name
+            )
 
-            authenticationService.saveTokens(userResponse.authorization?.toEntity() ?: throw RuntimeException("Authorization tokens are null"))
+            // Set cookies for frontend
+            response.addCookie(cookieUtils.createJwtCookie(tokenEntity.hashedAccessToken))
+            response.addCookie(cookieUtils.createRefreshCookie(tokenEntity.hashedRefreshToken))
+
+            // ✅ Create session for fallback authentication
+            val session = request.getSession(true) // creates session if missing
+            session.setAttribute("user", loginResponse.userResponse)
 
             logger.info("✅ Login successful for user: ${user.email}")
-            return ResponseEntity.status(HttpStatus.OK).body(userResponse)
+            ResponseEntity.ok(loginResponse)
 
-        } catch (e: org.springframework.security.authentication.BadCredentialsException) {
-            logger.warn("❌ Invalid credentials for email: ${user.email}")
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(null)
         } catch (e: Exception) {
-            logger.error("💥 Unexpected error during login for email: ${user.email}: ${e.javaClass.simpleName}: ${e.message}", e)
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(null)
+            logger.error("💥 Login failed for ${user.email}: ${e.message}", e)
+            ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(null)
         }
     }
 
+
+    // ✅ Refresh endpoint
     @PostMapping("/refresh")
     fun refresh(
-//        @CookieValue("jwt") jwt: String,
-        @RequestParam(required = true) userId: String,
+        @CookieValue("refresh_token", required = false) refreshToken: String?,
         response: HttpServletResponse
-    ): ResponseEntity<String> {
-        val idUser = UUID.fromString(userId)
-        val newAccessToken = authenticationService.refresh(idUser)
-        val cookie = cookieUtils.createJwtCookie(newAccessToken)
-        response.addCookie(cookie)
+    ): ResponseEntity<Map<String, String>> {
+        if (refreshToken.isNullOrEmpty()) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .body(mapOf("error" to "Refresh token missing"))
+        }
 
-        return ResponseEntity.ok(newAccessToken)
+        val userId = UUID.fromString(jwtUtils.getUserIdFromToken(refreshToken))
+        // AuthenticationService.refresh returns String according to interface, need to change its usage
+        val newAccessToken: String = authenticationService.refresh(userId)
+
+        // Update cookies with new token strings
+        response.addCookie(cookieUtils.createJwtCookie(newAccessToken))
+        // For refresh token cookie, we do not have new hashedRefreshToken string from service; remove or handle separately
+        response.addCookie(cookieUtils.createExpiredRefreshCookie())
+
+        return ResponseEntity.ok(
+            mapOf(
+                "accessToken" to newAccessToken,
+                "refreshToken" to "" // No new refresh token string returned here
+            )
+        )
     }
 
+    // ✅ Logout endpoint
     @PostMapping("/logout")
     fun logout(
-        @CookieValue("jwt") jwt: String,
+        @CookieValue("jwt", required = false) jwt: String?,
         response: HttpServletResponse
     ): ResponseEntity<String> {
-        authenticationService.logout(jwt)
-        val cookie = cookieUtils.createExpiredJwtCookie()
-        response.addCookie(cookie)
+        if (!jwt.isNullOrEmpty()) {
+            try {
+                authenticationService.logout(jwt)
+            } catch (e: Exception) {
+                logger.warn("⚠️ Error deleting tokens for logout: ${e.message}")
+            }
+        }
+
+        // Expire cookies
+        response.addCookie(cookieUtils.createExpiredJwtCookie())
+        response.addCookie(cookieUtils.createExpiredRefreshCookie())
+
         return ResponseEntity.ok("Logged out successfully")
     }
 
+    // ✅ Get current user info
     @GetMapping("/me")
-    fun getCurrentUser(
-        @CookieValue("jwt") jwt: String
-    ): ResponseEntity<LoginResponse> {
+    fun getCurrentUser(@CookieValue("jwt") jwt: String): ResponseEntity<LoginResponse> {
         authenticationService.validateAccessToken(jwt)
-        val stringId = jwtUtils.getUserIdFromToken(jwt)
-        val userId = UUID.fromString(stringId)
+        val userId = UUID.fromString(jwtUtils.getUserIdFromToken(jwt))
+        val userEntity = userService.getUserEntity(userId)
 
-        val user = userService.getUserEntity(userId)
         val loginResponse = LoginResponse(
-            userResponse = user.toResponse(),
-            authorization = null, // No tokens needed for this endpoint
-            profileComplete = user.profile != null
+            userResponse = userEntity.toResponse(sectionService),
+            authorization = null,
+            profileComplete = userEntity.profile != null
         )
-
         return ResponseEntity.ok(loginResponse)
+    }
+
+    // ✅ Password migration endpoint (admin only - run once to fix plain text passwords)
+    @PostMapping("/migrate-passwords")
+    fun migratePasswords(): ResponseEntity<Map<String, Any>> {
+        return try {
+            logger.info("🔄 Starting password migration...")
+            val migratedCount = passwordMigration.migratePlainTextPasswords()
+            logger.info("✅ Password migration completed. Migrated $migratedCount users.")
+
+            ResponseEntity.ok(mapOf(
+                "success" to true,
+                "message" to "Password migration completed successfully",
+                "migratedUsers" to migratedCount
+            ))
+        } catch (e: Exception) {
+            logger.error("💥 Password migration failed: ${e.message}", e)
+            ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body(mapOf(
+                    "success" to false,
+                    "message" to "Password migration failed: ${e.message}",
+                    "migratedUsers" to 0
+                ))
+        }
+    }
+
+    // ✅ Password reset endpoint (admin only - reset specific user passwords)
+    @PostMapping("/reset-passwords")
+    fun resetPasswords(@RequestBody passwordMap: Map<String, String>): ResponseEntity<Map<String, Any>> {
+        return try {
+            logger.info("🔄 Starting password reset for ${passwordMap.size} users...")
+            val resetCount = passwordMigration.resetPasswords(passwordMap)
+            logger.info("✅ Password reset completed. Reset $resetCount users.")
+
+            ResponseEntity.ok(mapOf(
+                "success" to true,
+                "message" to "Password reset completed successfully",
+                "resetUsers" to resetCount
+            ))
+        } catch (e: Exception) {
+            logger.error("💥 Password reset failed: ${e.message}", e)
+            ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body(mapOf(
+                    "success" to false,
+                    "message" to "Password reset failed: ${e.message}",
+                    "resetUsers" to 0
+                ))
+        }
+    }
+
+    // ✅ Debug endpoint to check password hash for a user (temporary for debugging)
+    @GetMapping("/debug-password/{email}")
+    fun debugPassword(@PathVariable email: String): ResponseEntity<Map<String, Any>> {
+        return try {
+            val user = userService.getUserEntityByEmail(email)
+            if (user != null) {
+                ResponseEntity.ok(mapOf(
+                    "email" to user.email,
+                    "passwordHash" to (user.password ?: ""),
+                    "isBCrypt" to (user.password?.startsWith("\$2a\$") ?: false),
+                    "status" to user.status
+                ))
+            } else {
+                ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(mapOf("error" to "User not found"))
+            }
+        } catch (e: Exception) {
+            ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body(mapOf("error" to (e.message ?: "Unknown error")))
+        }
     }
 }

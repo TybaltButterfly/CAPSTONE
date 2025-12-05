@@ -28,14 +28,16 @@ class SubjectServiceImplementation(
     }
 
     override fun update(updateSubjectRequest: UpdateSubjectRequest): String {
-    val subjectExists = subjectRepository.existsBySubjectCodeOrName(
-        updateSubjectRequest.subjectCode,
-        updateSubjectRequest.name
-    )
-    if(subjectExists) throw SubjectAlreadyExists("A subject with the same name or code already exists.")
-    subjectRepository.save(updateSubjectRequest.toEntity())
+        // Check if subjectCode or name already exists for another subject (excluding this one)
+        val subjectExists = subjectRepository.existsBySubjectCodeOrNameAndIdNot(
+            updateSubjectRequest.subjectCode,
+            updateSubjectRequest.name,
+            updateSubjectRequest.id
+        )
+        if(subjectExists) throw SubjectAlreadyExists("A subject with the same name or code already exists.")
+        subjectRepository.save(updateSubjectRequest.toEntity())
 
-    return "Subject updated."
+        return "Subject updated."
     }
 
     override fun search(subjectCode: String?, name: String?, page: Int, size: Int): Page<SubjectResponse> {

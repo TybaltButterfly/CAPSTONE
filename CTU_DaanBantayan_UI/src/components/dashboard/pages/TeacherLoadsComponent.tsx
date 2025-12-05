@@ -301,8 +301,8 @@ export default function TeacherLoadsComponent() {
         subjectName: schedule.subject.name,
         sectionName: schedule.section.name,
         days: schedule.days,
-        startTime: schedule.startTime.split('T')[1]?.substring(0, 5) || '00:00',
-        endTime: schedule.endTime.split('T')[1]?.substring(0, 5) || '00:00',
+        startTime: schedule.startTime, // Backend returns HH:mm format directly
+        endTime: schedule.endTime, // Backend returns HH:mm format directly
         teacherId: schedule.teacher.id,
         subjectId: schedule.subject.id,
         sectionId: schedule.section.id,

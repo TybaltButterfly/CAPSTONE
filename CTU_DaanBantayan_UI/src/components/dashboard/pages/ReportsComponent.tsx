@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { FileText, TrendingUp, Users, MessageSquare, BarChart3 } from "lucide-react";
+import { FileText, TrendingUp, Users, MessageSquare, BarChart3, UserCheck } from "lucide-react";
 import { GradeReportsComponent } from "./reports/GradeReportsComponent";
 import { AttendanceReportsComponent } from "./reports/AttendanceReportsComponent";
 import { FeedbackReportsComponent } from "./reports/FeedbackReportsComponent";

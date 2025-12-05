@@ -22,19 +22,19 @@ class AuthenticationService {
    */
   async login(credentials: LoginRequest): Promise<LoginResponse> {
     try {
-      // Create clean payload without rememberMe field for backend compatibility
       const payload = {
         email: credentials.email,
         password: credentials.password
       };
 
-      // Debug: Log the exact payload being sent
-      console.log("📤 Login payload sent to backend:", JSON.stringify(payload, null, 2));
+      // Debug: Log login attempt without exposing password
+      console.log("📤 Login attempt for email:", payload.email);
 
       const response = await apiClient.post<LoginResponse>(
         "/api/auth/session",
         payload
       );
+      
       return response.data;
     } catch (error) {
       if (error instanceof ApiError) {

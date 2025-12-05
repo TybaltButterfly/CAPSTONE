@@ -61,11 +61,69 @@ const unassignedStudentColumns: TableColumn[] = [
   { key: "parentContact", label: "Contact" },
 ];
 
-// Filter options configuration
-const studentFilterOptions: FilterOption[] = [
-  { key: "gradeLevel", label: "Grade Level", options: ["7", "8", "9", "10", "11", "12"] },
-  { key: "section", label: "Section", options: ["A", "B", "C", "D", "E", "F", "G", "H"] },
-];
+// Custom filtering function for student data
+const filterStudents = (students: Student[], filters: Record<string, string>): Student[] => {
+  return students.filter((student) => {
+    // Grade level filter
+    const gradeFilter = filters["gradeLevel"];
+    if (gradeFilter && gradeFilter !== "All" && gradeFilter !== "") {
+      if (student.gradeLevel !== gradeFilter) {
+        return false;
+      }
+    }
+
+    // Section filter
+    const sectionFilter = filters["section"];
+    if (sectionFilter && sectionFilter !== "All" && sectionFilter !== "") {
+      if (sectionFilter === "Not Assigned") {
+        // For "Not Assigned", check if student has no current section
+        if (student.currentSectionName || student.currentSectionId) {
+          return false;
+        }
+      } else {
+        // For specific sections, match the currentSectionName
+        if (student.currentSectionName !== sectionFilter) {
+          return false;
+        }
+      }
+    }
+
+    return true;
+  });
+};
+
+// Dynamic filter options generation
+const getStudentFilterOptions = (students: Student[], sections: Array<{ id: string; name: string; gradeLevel: string }>, activeTab: 'enrolled' | 'unassigned' | 'all'): FilterOption[] => {
+  // Fixed grade levels from 7 to 12
+  const allGradeLevels = ['7', '8', '9', '10', '11', '12'];
+
+  const gradeLevelFilter: FilterOption = {
+    key: "gradeLevel",
+    label: "Grade Level",
+    options: allGradeLevels
+  };
+
+  const filters: FilterOption[] = [gradeLevelFilter];
+
+  // Section filter logic based on active tab - only for 'all' tab to avoid redundancy with section selector
+  if (activeTab === 'all') {
+    // For all students, show all sections plus "Not Assigned"
+    const allSectionNames = sections
+      .filter(section => section.name && section.gradeLevel)
+      .map(section => `${section.gradeLevel}-${section.name}`);
+    const sectionOptions = Array.from(new Set([...allSectionNames, "Not Assigned"])).sort();
+
+    const sectionFilter: FilterOption = {
+      key: "section",
+      label: "Section",
+      options: sectionOptions
+    };
+
+    filters.push(sectionFilter);
+  }
+
+  return filters;
+};
 
 // Helper function to format contact number for display (09XX XXX XXXX)
 const formatContactNumber = (contactNumber: string | undefined): string => {
@@ -101,7 +159,7 @@ export function ManageClassListComponent({ preSelectedSectionId }: ManageClassLi
   const [unassignedStudents, setUnassignedStudents] = useState<Student[]>([]);
   const [allStudents, setAllStudents] = useState<Student[]>([]);
   const [sections, setSections] = useState<Array<{ id: string; name: string; gradeLevel: string; studentCount?: number }>>([]);
-  const [selectedSection, setSelectedSection] = useState<string>(preSelectedSectionId || '');
+  const [selectedSection, setSelectedSection] = useState<string>(preSelectedSectionId || 'all');
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [sectionsLoading, setSectionsLoading] = useState(false);
@@ -117,11 +175,11 @@ export function ManageClassListComponent({ preSelectedSectionId }: ManageClassLi
     loadData();
   }, []);
 
-  // Automatically load enrolled students when section is selected
+  // Automatically load data when tab changes
   useEffect(() => {
     if (activeTab === 'enrolled' && selectedSection) {
-      // Validate that the selected section exists in the sections list
-      const sectionExists = sections.some(section => section.id === selectedSection);
+      // Validate that the selected section exists in the sections list (skip validation for "all")
+      const sectionExists = selectedSection === 'all' || sections.some(section => section.id === selectedSection);
       if (sectionExists) {
         loadData(true); // Skip loading state for smoother UX
       } else {
@@ -129,6 +187,10 @@ export function ManageClassListComponent({ preSelectedSectionId }: ManageClassLi
         setError(`Selected section is no longer available. Please refresh the page and try again.`);
         setEnrolledStudents([]);
       }
+    } else if (activeTab === 'unassigned') {
+      loadData(true); // Skip loading state for smoother UX
+    } else if (activeTab === 'all') {
+      loadData(true); // Skip loading state for smoother UX
     }
   }, [selectedSection, activeTab, sections]);
 
@@ -196,8 +258,15 @@ export function ManageClassListComponent({ preSelectedSectionId }: ManageClassLi
       // Load students based on active tab
       if (activeTab === 'enrolled' && selectedSection) {
         try {
-          const enrolledResponse = await enrollmentService.getEnrolledStudents(selectedSection);
-          setEnrolledStudents(enrolledResponse.map(mapEnrolledStudentResponse));
+          if (selectedSection === 'all') {
+            // Load all enrolled students when "All Sections" is selected
+            const allResponse = await enrollmentService.getAllStudentsWithEnrollmentStatus();
+            const enrolledOnly = allResponse.filter(student => student.currentSectionId !== null);
+            setEnrolledStudents(enrolledOnly.map(mapStudentWithEnrollmentResponse));
+          } else {
+            const enrolledResponse = await enrollmentService.getEnrolledStudents(selectedSection);
+            setEnrolledStudents(enrolledResponse.map(mapEnrolledStudentResponse));
+          }
         } catch (studentErr) {
           console.warn(`Failed to load enrolled students for section ${selectedSection}:`, studentErr);
           setEnrolledStudents([]); // Set empty array instead of crashing
@@ -288,6 +357,9 @@ export function ManageClassListComponent({ preSelectedSectionId }: ManageClassLi
     currentSectionName: response.currentSectionName || undefined,
     parentName: response.parentName,
     parentContact: formatContactNumber(response.parentContact),
+    enrolledAt: response.enrolledAt || undefined,
+    schoolYear: response.schoolYear || undefined,
+    quarter: response.quarter || undefined,
   });
 
   const handleAssignStudent = async (student: Student) => {
@@ -462,11 +534,14 @@ export function ManageClassListComponent({ preSelectedSectionId }: ManageClassLi
               <SelectValue placeholder="Choose a section" />
             </SelectTrigger>
             <SelectContent>
-              {sections.map((section) => (
-                <SelectItem key={section.id} value={section.id}>
-                  {section.gradeLevel}-{section.name} {section.studentCount !== undefined ? `(${section.studentCount} students)` : ''}
-                </SelectItem>
-              ))}
+              <SelectItem value="all">All Sections</SelectItem>
+              {sections
+                .filter(section => !section.name.toLowerCase().includes('all'))
+                .map((section) => (
+                  <SelectItem key={section.id} value={section.id}>
+                    {section.gradeLevel}-{section.name} {section.studentCount !== undefined ? `(${section.studentCount} students)` : ''}
+                  </SelectItem>
+                ))}
             </SelectContent>
           </Select>
         </div>
@@ -478,7 +553,7 @@ export function ManageClassListComponent({ preSelectedSectionId }: ManageClassLi
         data={getCurrentData()}
         columns={getCurrentColumns()}
         formFields={[]} // No form fields for this component
-        filterOptions={studentFilterOptions}
+        filterOptions={getStudentFilterOptions(getCurrentData(), sections, activeTab)}
         onRefresh={() => loadData()}
         searchPlaceholder="Search students..."
         addButtonText=""

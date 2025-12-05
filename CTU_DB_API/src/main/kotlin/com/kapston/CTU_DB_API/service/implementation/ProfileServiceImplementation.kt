@@ -38,7 +38,7 @@ class ProfileServiceImplementation(
                     parentName = profileEntity.parentName
                     parentContact = profileEntity.parentContact
                     gradeLevel = profileEntity.gradeLevel
-                    isAdviser = profileEntity.isAdviser
+                    // isAdviser is computed dynamically, not stored
                 }
             } ?: profileEntity
 
@@ -70,7 +70,7 @@ class ProfileServiceImplementation(
         val userResponse = profileRepository.findByUserEntity(userEntity)
             ?: throw ProfileNotFoundException("Profile not found for user id=${userEntity.id}")
 
-        val profileResponse = userResponse.toResponse()
+        val profileResponse = userResponse.toResponse(sectionService)
         // Compute isAdviser dynamically based on section assignments
         val isAdviser = userResponse.id?.let { sectionService.isTeacherAdviser(it) } ?: false
         val updatedProfileResponse = profileResponse.copy(isAdviser = isAdviser)

@@ -206,7 +206,10 @@ class ApiClient {
     endpoint: string,
     headers?: Record<string, string>
   ): Promise<ApiResponse<T>> {
-    const response = await this.axiosInstance.get<T>(endpoint, { headers });
+    const response = await this.axiosInstance.get<T>(endpoint, {
+      headers,
+      withCredentials: true,
+    });
     return { data: response.data, status: response.status };
   }
 
@@ -217,6 +220,7 @@ class ApiClient {
   ): Promise<ApiResponse<T>> {
     const response = await this.axiosInstance.post<T>(endpoint, data, {
       headers,
+      withCredentials: true,
     });
     return { data: response.data, status: response.status };
   }
@@ -228,6 +232,7 @@ class ApiClient {
   ): Promise<ApiResponse<T>> {
     const response = await this.axiosInstance.put<T>(endpoint, data, {
       headers,
+      withCredentials: true,
     });
     return { data: response.data, status: response.status };
   }
@@ -239,6 +244,7 @@ class ApiClient {
   ): Promise<ApiResponse<T>> {
     const response = await this.axiosInstance.patch<T>(endpoint, data, {
       headers,
+      withCredentials: true,
     });
     return { data: response.data, status: response.status };
   }
@@ -247,7 +253,10 @@ class ApiClient {
     endpoint: string,
     headers?: Record<string, string>
   ): Promise<ApiResponse<T>> {
-    const response = await this.axiosInstance.delete<T>(endpoint, { headers });
+    const response = await this.axiosInstance.delete<T>(endpoint, {
+      headers,
+      withCredentials: true,
+    });
     return { data: response.data, status: response.status };
   }
 }

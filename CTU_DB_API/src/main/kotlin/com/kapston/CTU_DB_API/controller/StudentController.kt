@@ -62,4 +62,50 @@ class StudentController(
         val conflicts = studentService.checkAdviserConflicts(userId)
         return ResponseEntity.ok(mapOf("conflicts" to conflicts))
     }
+
+    @DeleteMapping("/{studentId}")
+    fun deleteStudent(@PathVariable studentId: UUID): ResponseEntity<Map<String, String>> {
+        studentService.deleteStudent(studentId)
+        return ResponseEntity.ok(mapOf("message" to "Student deleted successfully"))
+    }
+
+    @GetMapping("/search")
+    fun searchStudents(
+        @RequestParam query: String,
+        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(defaultValue = "10") size: Int
+    ): ResponseEntity<Map<String, Any>> {
+        val (students, total) = studentService.searchStudents(query, page, size)
+        return ResponseEntity.ok(mapOf(
+            "students" to students,
+            "total" to total,
+            "page" to page,
+            "size" to size
+        ))
+    }
+
+    @PostMapping("/bulk")
+    fun bulkCreateStudents(@RequestBody requests: List<CreateStudentRequest>): ResponseEntity<Map<String, Any>> {
+        val results = studentService.bulkCreateStudents(requests)
+        return ResponseEntity.ok(mapOf(
+            "successful" to results.successful.size,
+            "failed" to results.failed.size,
+            "results" to results
+        ))
+    }
+
+    @GetMapping("/section/{sectionId}")
+    fun getStudentsBySection(
+        @PathVariable sectionId: UUID,
+        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(defaultValue = "10") size: Int
+    ): ResponseEntity<Map<String, Any>> {
+        val (students, total) = studentService.getStudentsBySection(sectionId, page, size)
+        return ResponseEntity.ok(mapOf(
+            "students" to students,
+            "total" to total,
+            "page" to page,
+            "size" to size
+        ))
+    }
 }

@@ -2,6 +2,7 @@ package com.kapston.CTU_DB_API.service.abstraction
 
 import com.kapston.CTU_DB_API.domain.dto.request.CreateStudentRequest
 import com.kapston.CTU_DB_API.domain.dto.request.UpdateStudentRequest
+import com.kapston.CTU_DB_API.domain.dto.response.BulkCreateResult
 import com.kapston.CTU_DB_API.domain.dto.response.StudentResponse
 import java.util.UUID
 
@@ -37,4 +38,24 @@ interface StudentService {
      * Checks for adviser conflicts when changing user roles
      */
     fun checkAdviserConflicts(userId: UUID): List<String>
+
+    /**
+     * Soft deletes a student by deactivating their account
+     */
+    fun deleteStudent(studentId: UUID)
+
+    /**
+     * Searches students by query string with pagination
+     */
+    fun searchStudents(query: String, page: Int, size: Int): Pair<List<StudentResponse>, Long>
+
+    /**
+     * Bulk creates multiple students
+     */
+    fun bulkCreateStudents(requests: List<CreateStudentRequest>): BulkCreateResult
+
+    /**
+     * Gets students enrolled in a specific section with pagination
+     */
+    fun getStudentsBySection(sectionId: UUID, page: Int, size: Int): Pair<List<StudentResponse>, Long>
 }

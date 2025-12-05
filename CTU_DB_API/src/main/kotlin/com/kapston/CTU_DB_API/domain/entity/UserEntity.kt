@@ -19,6 +19,9 @@ class UserEntity(
     @Column(nullable = false, unique = true)
     var email: String = "",
 
+    @Column(name = "student_id", unique = true)
+    var studentId: UUID? = null,
+
     @Column(nullable = false)
     @JsonIgnore
     var password: String = "",
@@ -33,6 +36,18 @@ class UserEntity(
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false)
     var status: StatusEnum = StatusEnum.ACTIVE,
+
+    // Temporary profile fields for students - used to create profile on first login
+    var firstName: String? = null,
+    var lastName: String? = null,
+    var middleName: String? = null,
+    @Enumerated(EnumType.STRING)
+    var gender: com.kapston.CTU_DB_API.domain.Enums.Gender? = null,
+    var birthDate: java.time.LocalDate? = null,
+    var contactNumber: String? = null,
+    var address: String? = null,
+    var parentName: String? = null,
+    var parentContact: String? = null,
 
     @OneToOne(mappedBy = "userEntity", cascade = [], orphanRemoval = false)
     @JsonManagedReference
@@ -53,7 +68,3 @@ class UserEntity(
     @Column(name = "updated_at")
     val updatedAt: LocalDateTime? = null
 )
-
-{
-    fun toResponse(): UserResponse = UserResponse.fromEntity(this)
-}

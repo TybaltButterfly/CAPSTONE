@@ -18,7 +18,8 @@ import java.util.*
 class AttendanceServiceImplementation(
     private val attendanceRepository: AttendanceRepository,
     private val profileRepository: ProfileRepository,
-    private val sectionRepository: SectionRepository
+    private val sectionRepository: SectionRepository,
+    private val userRepository: com.kapston.CTU_DB_API.repository.UserRepository
 ) : AttendanceService {
 
     private fun getCurrentQuarter(date: LocalDate): Quarter {
@@ -46,7 +47,7 @@ class AttendanceServiceImplementation(
 
         // Check for existing attendance record
         val existingAttendance = attendanceRepository.findByStudent_IdAndSection_IdAndAttendanceDateAndQuarter(
-            studentId, sectionId, attendanceDate, Quarter.valueOf(quarter.toString().uppercase())
+            studentId, sectionId, attendanceDate, Quarter.fromString(quarter.toString())
         )
 
         if (existingAttendance != null) {
@@ -61,7 +62,7 @@ class AttendanceServiceImplementation(
         val attendance = AttendanceEntity(
             student = student,
             section = section,
-            quarter = Quarter.valueOf(quarter.toString().uppercase()),
+            quarter = Quarter.fromString(quarter.toString()),
             attendanceDate = attendanceDate,
             status = com.kapston.CTU_DB_API.domain.Enums.AttendanceStatus.valueOf(status.toString().uppercase())
         )
@@ -75,16 +76,17 @@ class AttendanceServiceImplementation(
         val section = sectionRepository.findById(request.sectionId)
             .orElseThrow { IllegalArgumentException("Section not found") }
 
-        val quarterEnum = Quarter.valueOf(request.quarter.toString().uppercase())
+        val quarterEnum = Quarter.fromString(request.quarter.toString())
         val responses = mutableListOf<AttendanceResponse>()
 
         for (record in request.attendanceRecords) {
-            val student = profileRepository.findById(record.studentId)
+            val user = userRepository.findById(record.studentId)
                 .orElseThrow { IllegalArgumentException("Student not found: ${record.studentId}") }
+            val student = user.profile ?: throw IllegalArgumentException("Student profile not found: ${record.studentId}")
 
             // Check for existing attendance record
             val existingAttendance = attendanceRepository.findByStudent_IdAndSection_IdAndAttendanceDateAndQuarter(
-                record.studentId, request.sectionId, request.attendanceDate, quarterEnum
+                student.id!!, request.sectionId, request.attendanceDate, quarterEnum
             )
 
             if (existingAttendance != null) {
@@ -117,7 +119,7 @@ class AttendanceServiceImplementation(
         startDate: LocalDate?,
         endDate: LocalDate?
     ): List<AttendanceResponse> {
-        val quarterEnum = Quarter.valueOf(quarter.toString().uppercase())
+        val quarterEnum = Quarter.fromString(quarter.toString())
         return if (startDate != null && endDate != null) {
             attendanceRepository.findBySection_IdAndQuarterAndAttendanceDateBetween(sectionId, quarterEnum, startDate, endDate)
         } else {
@@ -131,7 +133,7 @@ class AttendanceServiceImplementation(
         attendanceDate: LocalDate,
         quarter: String
     ): List<AttendanceResponse> {
-        val quarterEnum = Quarter.valueOf(quarter.toString().uppercase())
+        val quarterEnum = Quarter.fromString(quarter.toString())
         return attendanceRepository.findBySection_IdAndAttendanceDateAndQuarter(sectionId, attendanceDate, quarterEnum)
             .map { it.toResponse() }
     }
@@ -142,7 +144,7 @@ class AttendanceServiceImplementation(
         sectionId: UUID,
         quarter: String
     ): List<AttendanceResponse> {
-        val quarterEnum = Quarter.valueOf(quarter.toString().uppercase())
+        val quarterEnum = Quarter.fromString(quarter.toString())
         return attendanceRepository.findByStudent_IdAndSection_IdAndQuarter(studentId, sectionId, quarterEnum)
             .map { it.toResponse() }
     }

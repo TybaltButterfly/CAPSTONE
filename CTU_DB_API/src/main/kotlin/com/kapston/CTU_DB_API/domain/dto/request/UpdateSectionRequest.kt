@@ -5,17 +5,19 @@ import com.kapston.CTU_DB_API.domain.entity.SectionEntity
 import java.util.*
 
 data class UpdateSectionRequest(
-    val id: UUID,
     val name: String,
     val gradeLevel: String,
     val adviser: String? = null
 ) {
-    fun toEntity(adviserEntity: ProfileEntity?): SectionEntity {
+    fun toEntity(adviserEntity: ProfileEntity?, id: UUID): SectionEntity {
+        val adviserId = adviserEntity?.id
+        val adviserName = adviserEntity?.let { "${it.firstName} ${it.middleName ?: ""} ${it.lastName}".trim() }
         return SectionEntity(
-            id = this.id, // Keep as UUID
+            id = id,
             name = this.name,
             gradeLevel = this.gradeLevel,
-            adviser = adviserEntity
+            adviserId = adviserId,
+            adviserName = adviserName
         )
     }
 }

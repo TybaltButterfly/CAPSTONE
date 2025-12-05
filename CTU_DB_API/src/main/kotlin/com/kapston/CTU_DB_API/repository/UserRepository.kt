@@ -68,4 +68,19 @@ interface UserRepository : JpaRepository<UserEntity, UUID> {
         WHERE u.id = :id
     """)
     fun findByIdWithEnrollments(id: UUID): UserEntity?
+
+    @Query("""
+        SELECT DISTINCT u
+        FROM UserEntity u
+        LEFT JOIN FETCH u.profile p
+        LEFT JOIN FETCH u.enrollments e
+        LEFT JOIN FETCH e.section s
+        WHERE u.role = :role AND (
+            LOWER(u.email) LIKE LOWER(CONCAT('%', :query, '%')) OR
+            LOWER(p.firstName) LIKE LOWER(CONCAT('%', :query, '%')) OR
+            LOWER(p.lastName) LIKE LOWER(CONCAT('%', :query, '%')) OR
+            LOWER(p.middleName) LIKE LOWER(CONCAT('%', :query, '%'))
+        )
+    """)
+    fun searchStudentsByQuery(query: String, role: Role = Role.STUDENT): List<UserEntity>
 }

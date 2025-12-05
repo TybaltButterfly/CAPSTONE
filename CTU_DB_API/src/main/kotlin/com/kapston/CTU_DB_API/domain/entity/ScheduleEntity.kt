@@ -5,6 +5,7 @@ import org.hibernate.annotations.CreationTimestamp
 import org.hibernate.annotations.UpdateTimestamp
 import java.time.LocalDateTime
 import java.util.UUID
+import com.kapston.CTU_DB_API.model.SchoolYearQuarter
 
 @Entity
 @Table(name = "schedule")
@@ -21,6 +22,10 @@ data class ScheduleEntity(
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "section_id", nullable = false)
     val section: SectionEntity,
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "school_year_quarter_id", nullable = false)
+    val schoolYearQuarter: SchoolYearQuarter,
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)

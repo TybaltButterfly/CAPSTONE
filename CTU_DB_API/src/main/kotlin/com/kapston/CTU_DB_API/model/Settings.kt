@@ -2,59 +2,11 @@ package com.kapston.CTU_DB_API.model
 
 import com.fasterxml.jackson.annotation.JsonIgnore
 import com.kapston.CTU_DB_API.domain.Enums.Quarter
+import com.kapston.CTU_DB_API.domain.entity.SchoolYearEntity
 import jakarta.persistence.*
 import jakarta.validation.constraints.*
 import java.time.LocalDate
 import java.time.LocalDateTime
-
-@Entity
-@Table(name = "school_years")
-data class SchoolYear(
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    val id: Long = 0,
-
-    @field:NotNull(message = "Start date is required")
-    @field:PastOrPresent(message = "Start date cannot be in the future")
-    @Column(nullable = false)
-    val startDate: LocalDate,
-
-    @field:NotNull(message = "End date is required")
-    @field:Future(message = "End date must be in the future")
-    @Column(nullable = false)
-    val endDate: LocalDate,
-
-    @field:NotNull(message = "Term type is required")
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
-    val termType: TermType,
-
-    @Column(nullable = false)
-    val isActive: Boolean = false,
-
-    @Column(nullable = false)
-    val isArchived: Boolean = false,
-
-    @Column(nullable = false)
-    val createdAt: LocalDateTime = LocalDateTime.now(),
-
-    @Column(nullable = true)
-    val archivedAt: LocalDateTime? = null
-) {
-    // Custom validation: end date must be after start date
-    @AssertTrue(message = "End date must be after start date")
-    fun isEndDateAfterStartDate(): Boolean {
-        return endDate.isAfter(startDate)
-    }
-
-    // Custom validation: school year should span exactly one year
-    @AssertTrue(message = "School year must span exactly one academic year")
-    fun isValidAcademicYear(): Boolean {
-        val startYear = startDate.year
-        val endYear = endDate.year
-        return endYear == startYear + 1
-    }
-}
 
 
 
@@ -158,7 +110,7 @@ data class BackupPoint(
 )
 
 enum class TermType {
-    QUARTER, SEMESTER
+    QUARTER
 }
 
 enum class QuarterStatus {
@@ -167,59 +119,65 @@ enum class QuarterStatus {
 
 @Entity
 @Table(name = "school_year_quarters")
-data class SchoolYearQuarter(
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    val id: Long = 0,
+class SchoolYearQuarter(
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "school_year_id", nullable = false)
     @JsonIgnore
-    val schoolYear: SchoolYear,
+    var schoolYear: SchoolYearEntity? = null,
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
-    val quarter: Quarter,
+    var quarter: Quarter? = null,
 
     @field:NotNull(message = "Start date is required")
     @Column(nullable = false)
-    val startDate: LocalDate,
+    var startDate: LocalDate? = null,
 
     @field:NotNull(message = "End date is required")
     @Column(nullable = false)
-    val endDate: LocalDate,
+    var endDate: LocalDate? = null,
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
-    val status: QuarterStatus = QuarterStatus.UPCOMING,
-
-    @ElementCollection
-    @CollectionTable(
-        name = "school_year_quarter_custom_months",
-        joinColumns = [JoinColumn(name = "quarter_id")]
-    )
-    @Column(name = "month")
-    val customMonths: Set<Int> = emptySet(),
+    var status: QuarterStatus = QuarterStatus.UPCOMING,
 
     @Column(nullable = false)
-    val createdAt: LocalDateTime = LocalDateTime.now(),
+    var createdAt: LocalDateTime = LocalDateTime.now(),
 
     @Column(nullable = true)
-    val updatedAt: LocalDateTime? = null
+    var updatedAt: LocalDateTime? = null,
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    var id: Long? = null
 ) {
     // Custom validation: end date must be after start date
     @AssertTrue(message = "End date must be after start date")
     fun isEndDateAfterStartDate(): Boolean {
-        return endDate.isAfter(startDate)
+        return endDate?.isAfter(startDate) ?: false
     }
 
-    // Custom validation: custom months must be valid (1-12) and non-empty if provided
-    @AssertTrue(message = "Custom months must be between 1 and 12")
-    fun isCustomMonthsValid(): Boolean {
-        return customMonths.isEmpty() || customMonths.all { it in 1..12 }
-    }
+    fun toDto() = SchoolYearQuarterDto(
+        id ?: throw IllegalStateException("Quarter ID cannot be null"),
+        quarter ?: throw IllegalStateException("Quarter type cannot be null"),
+        startDate ?: throw IllegalStateException("Start date cannot be null"),
+        endDate ?: throw IllegalStateException("End date cannot be null"),
+        status ?: throw IllegalStateException("Status cannot be null"),
+        createdAt ?: throw IllegalStateException("Created date cannot be null"),
+        updatedAt
+    )
 
-    fun toDto() = SchoolYearQuarterDto(id, quarter, startDate, endDate, status, customMonths, createdAt, updatedAt)
+    fun copy(
+        schoolYear: SchoolYearEntity? = this.schoolYear,
+        quarter: Quarter? = this.quarter,
+        startDate: LocalDate? = this.startDate,
+        endDate: LocalDate? = this.endDate,
+        status: QuarterStatus = this.status,
+        createdAt: LocalDateTime = this.createdAt,
+        updatedAt: LocalDateTime? = this.updatedAt,
+        id: Long? = this.id
+    ) = SchoolYearQuarter(schoolYear, quarter, startDate, endDate, status, createdAt, updatedAt, id)
 }
 
 

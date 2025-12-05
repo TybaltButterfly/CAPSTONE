@@ -64,11 +64,22 @@ class FeedbackService {
    */
   async getFeedbackForSection(
     sectionId: string,
-    quarter: string
+    quarter?: string
   ): Promise<FeedbackResponse[]> {
     try {
+      let activeQuarter = quarter;
+      if (!activeQuarter) {
+        try {
+          const { settingsService } = await import('@/services/settings.service');
+          const activeQuarterData = await settingsService.getActiveQuarter();
+          activeQuarter = activeQuarterData?.activeQuarter;
+        } catch (error) {
+          console.warn('Failed to fetch active quarter for feedback, using no quarter filter:', error);
+        }
+      }
+
       const response = await apiClient.get<FeedbackResponse[]>(
-        `/api/feedback/section/${sectionId}?quarter=${quarter}`
+        `/api/feedback/section/${sectionId}${activeQuarter ? `?quarter=${activeQuarter}` : ''}`
       );
       return response.data;
     } catch (error) {
@@ -110,6 +121,78 @@ class FeedbackService {
         throw new Error(this.getErrorMessage(error));
       }
       throw new Error("Failed to delete feedback");
+    }
+  }
+
+  /**
+   * Add student response to feedback
+   */
+  async addStudentResponse(
+    feedbackId: string,
+    response: string
+  ): Promise<FeedbackResponse> {
+    try {
+      const responseData = await apiClient.post<FeedbackResponse>(
+        `/api/feedback/${feedbackId}/response`,
+        { response }
+      );
+      return responseData.data;
+    } catch (error) {
+      if (error instanceof ApiError) {
+        throw new Error(this.getErrorMessage(error));
+      }
+      throw new Error("Failed to add student response");
+    }
+  }
+
+  /**
+   * Get feedback with responses for teacher
+   */
+  async getFeedbackWithResponsesForTeacher(): Promise<FeedbackResponse[]> {
+    try {
+      const response = await apiClient.get<FeedbackResponse[]>(
+        "/api/feedback/teacher/responses"
+      );
+      return response.data;
+    } catch (error) {
+      if (error instanceof ApiError) {
+        throw new Error(this.getErrorMessage(error));
+      }
+      throw new Error("Failed to get feedback responses for teacher");
+    }
+  }
+
+  /**
+   * Get feedback with responses for adviser
+   */
+  async getFeedbackWithResponsesForAdviser(): Promise<FeedbackResponse[]> {
+    try {
+      const response = await apiClient.get<FeedbackResponse[]>(
+        "/api/feedback/adviser/responses"
+      );
+      return response.data;
+    } catch (error) {
+      if (error instanceof ApiError) {
+        throw new Error(this.getErrorMessage(error));
+      }
+      throw new Error("Failed to get feedback responses for adviser");
+    }
+  }
+
+  /**
+   * Mark student response as reviewed
+   */
+  async markResponseReviewed(feedbackId: string): Promise<FeedbackResponse> {
+    try {
+      const response = await apiClient.patch<FeedbackResponse>(
+        `/api/feedback/${feedbackId}/response/reviewed`
+      );
+      return response.data;
+    } catch (error) {
+      if (error instanceof ApiError) {
+        throw new Error(this.getErrorMessage(error));
+      }
+      throw new Error("Failed to mark response as reviewed");
     }
   }
 

@@ -14,6 +14,12 @@ interface ClassEnrollmentRepository : JpaRepository<ClassEnrollmentEntity, UUID>
     // Find all enrollments for a specific section
     fun findBySectionId(sectionId: UUID): List<ClassEnrollmentEntity>
 
+    // Count enrollments for a specific section
+    fun countBySectionId(sectionId: UUID): Long
+
+    // Find active enrollments for a specific section
+    fun findBySectionIdAndIsActive(sectionId: UUID, isActive: Boolean): List<ClassEnrollmentEntity>
+
     // Find enrollment for a specific student and section
     fun findByStudentIdAndSectionId(studentId: UUID, sectionId: UUID): ClassEnrollmentEntity?
 
@@ -22,6 +28,9 @@ interface ClassEnrollmentRepository : JpaRepository<ClassEnrollmentEntity, UUID>
 
     // Check if student is enrolled in a specific section
     fun existsByStudentIdAndSectionId(studentId: UUID, sectionId: UUID): Boolean
+
+    // Check if student is enrolled in a specific section and is active
+    fun existsBySectionIdAndStudentIdAndIsActive(sectionId: UUID, studentId: UUID, isActive: Boolean): Boolean
 
     // Get all enrollments for a student
     fun findByStudentId(studentId: UUID): List<ClassEnrollmentEntity>
@@ -58,7 +67,7 @@ interface ClassEnrollmentRepository : JpaRepository<ClassEnrollmentEntity, UUID>
 
     // Get all students (for moving between sections)
     @Query("""
-        SELECT u, prof, ce.section.id as currentSectionId, ce.section.name as currentSectionName
+        SELECT u, prof, ce.section.id as currentSectionId, ce.section.name as currentSectionName, ce.section.gradeLevel as sectionGradeLevel, ce.enrolledAt, ce.schoolYear, ce.quarter
         FROM UserEntity u
         JOIN ProfileEntity prof ON prof.userEntity.id = u.id
         LEFT JOIN ClassEnrollmentEntity ce ON ce.student.id = u.id
@@ -67,4 +76,14 @@ interface ClassEnrollmentRepository : JpaRepository<ClassEnrollmentEntity, UUID>
         ORDER BY prof.lastName, prof.firstName
     """)
     fun findAllStudentsWithEnrollmentStatus(): List<Array<Any>>
+
+    // Get the last enrolled grade level for a student
+    @Query("""
+        SELECT ce.section.gradeLevel
+        FROM ClassEnrollmentEntity ce
+        WHERE ce.student.id = :studentId
+        ORDER BY ce.enrolledAt DESC
+        LIMIT 1
+    """)
+    fun findLastEnrolledGradeLevel(@Param("studentId") studentId: UUID): String?
 }

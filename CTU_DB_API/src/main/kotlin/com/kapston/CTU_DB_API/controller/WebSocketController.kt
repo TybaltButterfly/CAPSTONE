@@ -17,12 +17,11 @@ class WebSocketController(private val messagingTemplate: SimpMessagingTemplate) 
 
     // Method to broadcast quarter updates to all connected clients
     fun broadcastQuarterUpdate(quarter: SchoolYearQuarter) {
-        logger.info("Broadcasting quarter update: ${quarter.quarter} - ${quarter.status}")
+        logger.info("Broadcasting quarter update: ${quarter.quarter?.name} - ${quarter.status}")
         messagingTemplate.convertAndSend("/topic/quarter-updates", mapOf(
             "type" to "QUARTER_UPDATE",
-            "quarter" to quarter.quarter.name,
+            "quarter" to quarter.quarter?.name,
             "status" to quarter.status.name,
-            "customMonths" to quarter.customMonths,
             "startDate" to quarter.startDate,
             "endDate" to quarter.endDate
         ))

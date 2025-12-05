@@ -8,4 +8,6 @@ interface AuthenticationService {
     fun validateAccessToken(token: String): Boolean
     fun refresh(userId: UUID): String
     fun logout(jwt: String): Unit
+    fun logoutByUserId(userId: UUID)
+    fun generateAndSaveTokens(userId: UUID, role: String): TokenEntity
 }

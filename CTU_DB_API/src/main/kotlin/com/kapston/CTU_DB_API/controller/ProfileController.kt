@@ -62,8 +62,8 @@ class ProfileController(
         val user = userService.getUserEntity(userId)
         val profileEntity = profileRequest.toEntity(user)
 
-        // If this is a teacher creating their profile and they provided a password, update the user's password
-        if (user.role.name == "TEACHER" && !profileRequest.password.isNullOrBlank()) {
+        // If the user provided a password, update the user's password (for both teachers and students)
+        if (!profileRequest.password.isNullOrBlank()) {
             val hashedPassword = profileRequest.password.hashPassword()
             userService.resetPassword(userId, hashedPassword)
         }

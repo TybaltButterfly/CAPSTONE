@@ -4,96 +4,97 @@ import { useState, useEffect } from "react";
 import { AppSidebar, NavigationItem } from "@/components/dashboard/app-sidebar";
 import { SiteHeader } from "@/components/dashboard/site-header";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
+
 import { DashboardHomeComponent } from "@/components/dashboard/pages/DashboardHomeComponent";
 import { AttendanceOverviewComponent } from "@/components/dashboard/pages/AttendanceOverviewComponent";
-import { ReportsComponent } from "@/components/dashboard/pages/ReportsComponent";
+import { TeacherAdviserReportsComponent } from "@/components/dashboard/pages/TeacherAdviserReportsComponent";
 import { SettingsComponent } from "@/components/dashboard/pages/SettingsComponent";
-import { ManageQuarterPackagesComponent } from "@/components/dashboard/pages/ManageQuarterPackagesComponent";
+import MyQuarterPackageComponent from "@/components/dashboard/pages/MyQuarterPackageComponent";
 import SelectClassSubjectComponent from "@/components/dashboard/pages/SelectClassSubjectComponent";
 import AttendanceComponent from "@/components/dashboard/pages/AttendanceComponent";
 import QuarterlyEncodingComponent from "@/components/dashboard/pages/QuarterlyEncodingComponent";
 import MaintainancePage from "@/components/MaintainancePage";
+import SaveOptions from "@/components/dashboard/pages/SaveOptions";
+import Status from "@/components/dashboard/pages/Status";
+import ValidateRecords from "@/components/dashboard/pages/ValidateRecords";
+
 import { useAuth } from "@/contexts/auth.context";
 import { useSettings } from "@/contexts/settings.context";
-import { ScheduleResponse, Quarter } from "@/types/api";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+
+import { ScheduleResponse } from "@/types/api";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { settingsService } from "@/services/settings.service";
-import { ActiveQuarterResponse } from "@/types/settings";
 import { Bell } from "lucide-react";
+import { schedulesService } from "@/services/schedules.service";
+import { AdvisoryClassListComponent } from "./AdvisoryClassListComponent";
+import StudentFeedbackResponses from "./StudentFeedbackResponses";
 
 export default function TeacherDashboard() {
   const [activeView, setActiveView] = useState<NavigationItem>("dashboard");
   const [selectedSchedule, setSelectedSchedule] = useState<ScheduleResponse | null>(null);
-  const [selectedQuarter, setSelectedQuarter] = useState<Quarter>(() => {
-    const now = new Date();
-    const month = now.getMonth() + 1;
-    if (month >= 1 && month <= 3) return Quarter.Q1;
-    if (month >= 4 && month <= 6) return Quarter.Q2;
-    if (month >= 7 && month <= 9) return Quarter.Q3;
-    return Quarter.Q4;
-  });
-  const [activeQuarterData, setActiveQuarterData] = useState<ActiveQuarterResponse | null>(null);
-  const [isLoadingQuarter, setIsLoadingQuarter] = useState(true);
+
   const { user, profile, refreshProfile } = useAuth();
-  const { activeQuarter, quarterUpdateMessage } = useSettings();
+  const { activeQuarter, quarterUpdateMessage, schoolYear } = useSettings();
 
-  // Ensure profile is loaded and refresh to get latest isAdviser status
+  // Ensure profile is always updated
   useEffect(() => {
-    if (!profile) {
-      refreshProfile();
-    } else {
-      // Refresh profile to ensure isAdviser is up to date with current section assignments
-      refreshProfile();
-    }
-  }, [profile, refreshProfile]);
-
-  useEffect(() => {
-    const fetchActiveQuarter = async () => {
-      try {
-        const data = await settingsService.getActiveQuarter();
-        setActiveQuarterData(data);
-        if (data) {
-          setSelectedQuarter(data.activeQuarter as Quarter);
-        }
-      } catch (error) {
-        console.error('Failed to fetch active quarter:', error);
-      } finally {
-        setIsLoadingQuarter(false);
-      }
-    };
-
-    fetchActiveQuarter();
+    refreshProfile();
   }, []);
 
-  // Update selected quarter when active quarter changes via WebSocket
-  useEffect(() => {
-    if (activeQuarter && activeQuarter.quarter) {
-      setSelectedQuarter(activeQuarter.quarter as Quarter);
-      // Update active quarter data for display
-      setActiveQuarterData({
-        schoolYear: activeQuarter.schoolYear ? `${activeQuarter.schoolYear.startDate.split('-')[0]}-${activeQuarter.schoolYear.endDate.split('-')[0]}` : '',
-        activeQuarter: activeQuarter.quarter,
-        quarterDetails: {
-          id: activeQuarter.id,
-          startDate: activeQuarter.startDate,
-          endDate: activeQuarter.endDate,
-          status: activeQuarter.status
-        }
-      });
-    }
-  }, [activeQuarter]);
+  // New state for teacher schedules
+  const [teacherSchedules, setTeacherSchedules] = useState<ScheduleResponse[]>([]);
+  const [isLoadingSchedules, setIsLoadingSchedules] = useState(false);
+  const [schedulesError, setSchedulesError] = useState<string | null>(null);
 
-  const handleNavigation = (item: NavigationItem) => {
+  const handleNavigation = (item: NavigationItem, schedule?: ScheduleResponse) => {
+    console.log("🔄 TeacherDashboard - Navigation triggered:", item, schedule ? `with schedule ${schedule.id}` : '');
     setActiveView(item);
+    if (schedule) {
+      setSelectedSchedule(schedule);
+    }
   };
 
   const handleScheduleSelect = (schedule: ScheduleResponse | null) => {
     setSelectedSchedule(schedule);
   };
 
+  // Fetch and sort teacher schedules when profile id changes
+  useEffect(() => {
+    if (!profile?.id) return;
+
+    const fetchTeacherSchedules = async () => {
+      setIsLoadingSchedules(true);
+      setSchedulesError(null);
+      try {
+        const schedules = await schedulesService.getSchedulesByTeacher(profile.id);
+
+        const dayOrder = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+        const sortedSchedules = schedules.sort((a, b) => {
+          const dayDiff = dayOrder.indexOf(a.days) - dayOrder.indexOf(b.days);
+          if (dayDiff !== 0) return dayDiff;
+
+          const timeDiff = a.startTime.localeCompare(b.startTime);
+          if (timeDiff !== 0) return timeDiff;
+
+          if (a.id < b.id) return -1;
+          if (a.id > b.id) return 1;
+          return 0;
+        });
+
+        setTeacherSchedules(sortedSchedules);
+      } catch (error: any) {
+        setSchedulesError(error.message || "Failed to load teacher schedules");
+      } finally {
+        setIsLoadingSchedules(false);
+      }
+    };
+
+    fetchTeacherSchedules();
+  }, [profile?.id]);
+
   const renderContent = () => {
+    console.log("🔄 TeacherDashboard - renderContent called with activeView:", activeView);
+
     switch (activeView) {
       case "dashboard":
         return <DashboardHomeComponent />;
@@ -102,27 +103,38 @@ export default function TeacherDashboard() {
           <SelectClassSubjectComponent
             onScheduleSelect={handleScheduleSelect}
             selectedSchedule={selectedSchedule}
-            selectedQuarter={selectedQuarter}
+            teacherSchedules={teacherSchedules}
+            isLoadingSchedules={isLoadingSchedules}
+            schedulesError={schedulesError}
+            onNavigate={handleNavigation}
           />
         );
       case "daily-attendance":
-        return <AttendanceComponent selectedSchedule={selectedSchedule} selectedQuarter={selectedQuarter} />;
+        return <AttendanceComponent selectedSchedule={selectedSchedule} />;
       case "encode-records":
-        return <QuarterlyEncodingComponent selectedSchedule={selectedSchedule} selectedQuarter={selectedQuarter} />;
+        return <QuarterlyEncodingComponent selectedSchedule={selectedSchedule} onNavigate={handleNavigation} />;
       case "save-options":
-        return <MaintainancePage />;
-      case "manage-quarter-packages":
-        return <ManageQuarterPackagesComponent />;
+        return <SaveOptions selectedSchedule={selectedSchedule} />;
+
+      case "my-quarter-package":
+        return <MyQuarterPackageComponent selectedSchedule={selectedSchedule} onNavigate={handleNavigation} />;
       case "status":
-        return <MaintainancePage />;
+        return <Status selectedSchedule={selectedSchedule} />;
       case "attendance-overview":
         return <AttendanceOverviewComponent />;
       case "reports":
-        return <ReportsComponent />;
+        return <TeacherAdviserReportsComponent />;
       case "settings":
         return <SettingsComponent />;
+      case "advisory-class-list":
+        return <AdvisoryClassListComponent />;
+      case "validate-records":
+        console.log("🔄 TeacherDashboard - rendering ValidateRecords component");
+        return <ValidateRecords />;
       case "adviser-dashboard":
-        return <MaintainancePage />; // Placeholder for adviser dashboard
+        return <MaintainancePage />;
+      case "student-feedback-responses":
+        return <StudentFeedbackResponses />;
       default:
         return <DashboardHomeComponent />;
     }
@@ -135,7 +147,8 @@ export default function TeacherDashboard() {
           "--sidebar-width": "calc(var(--spacing) * 72)",
           "--header-height": "calc(var(--spacing) * 12)",
         } as React.CSSProperties
-      }>
+      }
+    >
       <AppSidebar
         variant="inset"
         onNavigate={handleNavigation}
@@ -143,9 +156,10 @@ export default function TeacherDashboard() {
         role={user?.role}
         isAdviser={profile?.isAdviser}
       />
+
       <SidebarInset>
         <SiteHeader activeItem={activeView} />
-        {/* Quarter Update Notification */}
+
         {quarterUpdateMessage && (
           <Alert className="mx-4 lg:mx-6 mt-2">
             <Bell className="h-4 w-4" />
@@ -153,55 +167,23 @@ export default function TeacherDashboard() {
           </Alert>
         )}
 
-        {/* Quarter Selector - Show only for relevant views */}
-        {["select-class-subject", "daily-attendance", "encode-records"].includes(activeView) && (
-          <div className="px-4 lg:px-6 py-2 border-b bg-muted/50">
+        {activeView === "select-class-subject" && (
+          <div className="px-4 lg:px-6 py-2 text-sm text-muted-foreground border-b border-gray-200">
             <div className="flex items-center gap-4">
-              {/* Active Quarter Display */}
-              {activeQuarterData && (
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-medium">School Year:</span>
-                  <Badge variant="secondary" className="text-xs">
-                    {activeQuarterData.schoolYear}
-                  </Badge>
-                  <span className="text-sm font-medium">Quarter:</span>
-                  <Badge variant="default" className="text-xs">
-                    {activeQuarterData.activeQuarter} (Active)
-                  </Badge>
-                  {activeQuarter?.customMonths && activeQuarter.customMonths.length > 0 && (
-                    <>
-                      <span className="text-sm font-medium">Months:</span>
-                      <Badge variant="outline" className="text-xs">
-                        {activeQuarter.customMonths.map((m: number) => new Date(2024, m-1, 1).toLocaleString('default', { month: 'short' })).join(', ')}
-                      </Badge>
-                    </>
-                  )}
-                </div>
-              )}
+              
+              <span className="font-medium">School Year:</span>
+              <Badge variant="secondary" className="text-xs">
+                {schoolYear?.yearRange ?? "Loading..."}
+              </Badge>
 
-              {/* Quarter Selector */}
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-medium">Select Quarter:</span>
-                <Select value={selectedQuarter} onValueChange={(value) => setSelectedQuarter(value as Quarter)}>
-                  <SelectTrigger className="w-[120px]">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={Quarter.Q1}>1st Quarter</SelectItem>
-                    <SelectItem value={Quarter.Q2}>2nd Quarter</SelectItem>
-                    <SelectItem value={Quarter.Q3}>3rd Quarter</SelectItem>
-                    <SelectItem value={Quarter.Q4}>4th Quarter</SelectItem>
-                  </SelectContent>
-                </Select>
-                <Badge variant="outline" className="text-xs">
-                  {selectedQuarter === Quarter.Q1 ? "Jan-Mar" :
-                   selectedQuarter === Quarter.Q2 ? "Apr-Jun" :
-                   selectedQuarter === Quarter.Q3 ? "Jul-Sep" : "Oct-Dec"}
-                </Badge>
-              </div>
+              <span className="font-medium">Quarter:</span>
+              <Badge variant="default" className="text-xs">
+              {activeQuarter?.activeQuarter ?? "N/A"} (Active)
+            </Badge>
             </div>
           </div>
         )}
+
         <div className="flex flex-1 flex-col">{renderContent()}</div>
       </SidebarInset>
     </SidebarProvider>

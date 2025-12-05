@@ -42,7 +42,7 @@ class GradeServiceImplementation(
 
         // Check for existing grade record
         val existingGrade = gradeRepository.findByStudentIdAndSubjectIdAndSectionIdAndQuarterAndGradeType(
-            studentId, subjectId, sectionId, Quarter.valueOf(quarter.uppercase()), GradeType.valueOf(gradeType.uppercase())
+            studentId, subjectId, sectionId, Quarter.fromString(quarter), GradeType.valueOf(gradeType.uppercase())
         )
 
         if (existingGrade != null) {
@@ -59,7 +59,7 @@ class GradeServiceImplementation(
             student = student,
             subject = subject,
             section = section,
-            quarter = Quarter.valueOf(quarter.uppercase()),
+            quarter = Quarter.fromString(quarter),
             gradeType = GradeType.valueOf(gradeType.uppercase()),
             score = score,
             totalScore = totalScore
@@ -75,7 +75,7 @@ class GradeServiceImplementation(
         sectionId: UUID,
         quarter: String
     ): List<GradeResponse> {
-        val quarterEnum = Quarter.valueOf(quarter.uppercase())
+        val quarterEnum = Quarter.fromString(quarter)
         return gradeRepository.findByStudentIdAndSectionIdAndQuarter(studentId, sectionId, quarterEnum)
             .map { it.toResponse() }
     }
@@ -86,7 +86,7 @@ class GradeServiceImplementation(
         subjectId: UUID,
         quarter: String
     ): List<GradeResponse> {
-        val quarterEnum = Quarter.valueOf(quarter.uppercase())
+        val quarterEnum = Quarter.fromString(quarter)
         return gradeRepository.findBySectionIdAndSubjectIdAndQuarter(sectionId, subjectId, quarterEnum)
             .map { it.toResponse() }
     }
@@ -98,7 +98,7 @@ class GradeServiceImplementation(
         sectionId: UUID,
         quarter: String
     ): GradeResponse {
-        val quarterEnum = Quarter.valueOf(quarter.uppercase())
+        val quarterEnum = Quarter.fromString(quarter)
 
         // Get all component grades for this student, subject, section, quarter
         val componentGrades = gradeRepository.findByStudentIdAndSectionIdAndQuarter(

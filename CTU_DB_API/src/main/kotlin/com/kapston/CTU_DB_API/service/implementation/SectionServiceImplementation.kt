@@ -34,17 +34,28 @@ class SectionServiceImplementation(
     private val logger = LoggerFactory.getLogger(SectionServiceImplementation::class.java)
     @Transactional
     override fun create(sectionRequest: CreateSectionRequest): String {
-        val adviserEntity = sectionRequest.adviser?.let { profileService.findName(it) }
+        // Check for duplicate section name before processing
+        val sectionExists = sectionRepository.existsByName(sectionRequest.name)
+        if (sectionExists) {
+            throw SectionAlreadyExistsException("Section '${sectionRequest.name}' already exists.")
+        }
+
+        val adviserEntity = sectionRequest.adviser?.let { profileService.getProfileEntityById(UUID.fromString(it)) }
         if (sectionRequest.adviser != null && adviserEntity == null) {
             throw ProfileNotFoundException("Adviser not found")
         }
 
-        val sectionEntity = sectionRequest.toEntity(adviserEntity)
-        val sectionExists = sectionRepository.existsByName(sectionEntity.name)
-        if (sectionExists)
-            throw SectionAlreadyExistsException("Section '${sectionEntity.name}' already exists.")
+        val adviserId = adviserEntity?.id
+        val adviserName = adviserEntity?.let { "${it.firstName} ${it.middleName ?: ""} ${it.lastName}".trim() }
 
-        val savedSection = sectionRepository.save(sectionEntity)
+        val sectionEntity = SectionEntity(
+            name = sectionRequest.name,
+            gradeLevel = sectionRequest.gradeLevel,
+            adviserId = adviserId,
+            adviserName = adviserName
+        )
+
+        sectionRepository.save(sectionEntity)
         return "Section saved."
     }
 
@@ -59,46 +70,58 @@ class SectionServiceImplementation(
         val rawResults = sectionRepository.search(gradeLevel, name, adviserName, pageable)
 
         return rawResults.map { row ->
-            val id = row[0] as UUID
-            val sectionName = row[1] as String
-            val sectionGrade = row[2] as String
+            val id = UUID.fromString(row[0]?.toString() ?: throw IllegalStateException("Section ID cannot be null"))
+            val sectionName = row[1]?.toString() ?: ""
+            val sectionGrade = row[2]?.toString() ?: ""
 
-            // Safely handle adviser columns (they can be null now)
-            val adviserId = row.getOrNull(3) as UUID?
-            val adviserFirst = row.getOrNull(4) as String?
-            val adviserLast = row.getOrNull(5) as String?
-            val adviserFull = row.getOrNull(6) as String?
+            // Section adviser fields
+            val sectionAdviserId = row[3] as UUID?
+            val sectionAdviserName = row[4]?.toString()
+
+            // Profile adviser fields (from LEFT JOIN)
+            val profileAdviserId = row[7] as UUID?
+            val profileAdviserFirst = row[8]?.toString()
+            val profileAdviserMiddle = row[9]?.toString()
+            val profileAdviserLast = row[10]?.toString()
+            val profileAdviserFull = row[11]?.toString()
+
+            // Timestamps - handle both LocalDateTime and Instant types
+            val createdAt = when (val timestamp = row[5]) {
+                is LocalDateTime -> timestamp
+                is java.time.Instant -> timestamp.atZone(java.time.ZoneId.systemDefault()).toLocalDateTime()
+                else -> LocalDateTime.now()
+            }
+            val updatedAt = when (val timestamp = row[6]) {
+                is LocalDateTime -> timestamp
+                is java.time.Instant -> timestamp.atZone(java.time.ZoneId.systemDefault()).toLocalDateTime()
+                else -> LocalDateTime.now()
+            }
+
+            // Use profile name if available, otherwise fallback to section adviser name
+            val adviserName = when {
+                profileAdviserId != null && !profileAdviserFirst.isNullOrBlank() && !profileAdviserLast.isNullOrBlank() ->
+                    "${profileAdviserFirst} ${profileAdviserMiddle ?: ""} ${profileAdviserLast}".trim()
+                !sectionAdviserName.isNullOrBlank() ->
+                    sectionAdviserName
+                else ->
+                    null
+            }
 
             SectionResponse(
                 id = id,
                 name = sectionName,
                 gradeLevel = sectionGrade,
-                adviser = if (adviserId != null)
-                    ProfileResponse(
-                        id = adviserId,
-                        firstName = adviserFirst ?: "",
-                        middleName = null,
-                        lastName = adviserLast ?: "",
-                        gender = null,
-                        birthDate = null,
-                        contactNumber = null,
-                        address = null,
-                        parentName = null,
-                        parentContact = null,
-                        gradeLevel = null,
-                        isAdviser = false,
-                        user = null,
-                        createdAt = null,
-                        updatedAt = null
-                    )
-                else null
+                adviserId = sectionAdviserId,
+                adviserName = adviserName,
+                createdAt = createdAt,
+                updatedAt = updatedAt
             )
         }
     }
 
     @Transactional
     override fun update(sectionEntity: SectionEntity): String {
-        val section = sectionRepository.findById(sectionEntity.id!!)
+        var section = sectionRepository.findById(sectionEntity.id!!)
             .orElseThrow { SectionNotFoundException("Section not found with id: ${sectionEntity.id}") }
 
         sectionRepository.findByName(sectionEntity.name)?.let { existing ->
@@ -107,10 +130,19 @@ class SectionServiceImplementation(
             }
         }
 
+        // Handle adviser lookup like in create method for consistency
+        val adviserEntity = sectionEntity.adviserId?.let { profileService.getProfileEntityById(it) }
+        if (sectionEntity.adviserId != null && adviserEntity == null) {
+            throw ProfileNotFoundException("Adviser not found")
+        }
+
+        val computedAdviserName = adviserEntity?.let { "${it.firstName} ${it.middleName ?: ""} ${it.lastName}".trim() }
+
         section.apply {
             name = sectionEntity.name
             gradeLevel = sectionEntity.gradeLevel
-            adviser = sectionEntity.adviser
+            adviserId = sectionEntity.adviserId
+            adviserName = computedAdviserName
         }
 
         sectionRepository.save(section)
@@ -246,23 +278,19 @@ class SectionServiceImplementation(
             deleteOptions = deleteOptions
         )
 
-        // Ensure adviser entity is properly initialized to avoid Hibernate proxy serialization issues
-        val adviserEntity = section.adviser
-        // Access properties to trigger lazy loading
-        val adviserId = adviserEntity?.id
-        val adviserFirstName = adviserEntity?.firstName ?: ""
-        val adviserLastName = adviserEntity?.lastName ?: ""
+        // Fetch adviser entity using adviserId
+        val adviserEntity = section.adviserId?.let { profileRepository.findById(it).orElse(null) }
 
         return SectionDependencyResponse(
             sectionId = section.id!!,
             sectionName = section.name,
             gradeLevel = section.gradeLevel,
-            adviser = if (adviserId != null) AdviserResponse(
-                id = adviserId,
-                firstName = adviserFirstName,
-                lastName = adviserLastName,
-                fullName = "$adviserFirstName $adviserLastName".trim(),
-                isAdviser = adviserEntity?.isAdviser ?: false
+            adviser = if (adviserEntity != null) AdviserResponse(
+                id = adviserEntity.id!!,
+                firstName = adviserEntity.firstName,
+                lastName = adviserEntity.lastName,
+                fullName = "${adviserEntity.firstName} ${adviserEntity.lastName}".trim(),
+                isAdviser = isTeacherAdviser(adviserEntity.id!!)
             ) else null,
             dependencies = dependencyDetails
         )

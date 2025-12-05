@@ -30,7 +30,12 @@ export type AuthAction =
   | { type: "LOGIN_START" }
   | {
       type: "LOGIN_SUCCESS";
-      payload: { user: UserResponse; profile: ProfileResponse | null };
+      payload: {
+        user: UserResponse;
+        profile: ProfileResponse | null;
+        accessToken?: string;
+        refreshToken?: string;
+      };
     }
   | { type: "LOGIN_FAILURE"; payload: string }
   | { type: "LOGOUT" }
@@ -57,19 +62,20 @@ function authReducer(state: AuthState, action: AuthAction): AuthState {
       };
 
     case "LOGIN_SUCCESS":
-      // Persist to storage with timestamp (if using localStorage)
       if (typeof window !== "undefined") {
         try {
-          const storage = localStorage;
-          if (storage) {
-            const dataToStore = {
+          localStorage.setItem(
+            AUTH_STORAGE_KEY,
+            JSON.stringify({
               isAuthenticated: true,
               user: action.payload.user,
               profile: action.payload.profile,
+              accessToken: action.payload.accessToken,
+              refreshToken: action.payload.refreshToken,
               timestamp: Date.now(),
-            };
-            storage.setItem(AUTH_STORAGE_KEY, JSON.stringify(dataToStore));
-          }
+            })
+          );
+          console.log("[useAuthState] LOGIN_SUCCESS - localStorage after set:", localStorage.getItem(AUTH_STORAGE_KEY));
         } catch (error) {
           console.warn("Failed to persist auth state:", error);
         }
@@ -80,6 +86,8 @@ function authReducer(state: AuthState, action: AuthAction): AuthState {
         isLoading: false,
         user: action.payload.user,
         profile: action.payload.profile,
+        accessToken: action.payload.accessToken,
+        refreshToken: action.payload.refreshToken,
         error: null,
       };
 
@@ -87,6 +95,7 @@ function authReducer(state: AuthState, action: AuthAction): AuthState {
       // Clear storage on login failure
       if (typeof window !== "undefined") {
         localStorage.removeItem(AUTH_STORAGE_KEY);
+        console.log("[useAuthState] LOGIN_FAILURE - localStorage cleared");
       }
 
       return {
@@ -101,6 +110,7 @@ function authReducer(state: AuthState, action: AuthAction): AuthState {
       // Clear storage on logout
       if (typeof window !== "undefined") {
         localStorage.removeItem(AUTH_STORAGE_KEY);
+        console.log("[useAuthState] LOGOUT - localStorage cleared");
       }
 
       return {
@@ -129,6 +139,7 @@ function authReducer(state: AuthState, action: AuthAction): AuthState {
               timestamp: Date.now(),
             };
             storage.setItem(AUTH_STORAGE_KEY, JSON.stringify(dataToStore));
+            console.log("[useAuthState] PROFILE_UPDATE - localStorage updated:", storage.getItem(AUTH_STORAGE_KEY));
           }
         } catch (error) {
           console.warn("Failed to persist profile update:", error);
@@ -177,10 +188,10 @@ export function useAuthState() {
   }, []);
 
   const loginSuccess = useCallback(
-    (user: UserResponse, profile: ProfileResponse | null) => {
+    (user: UserResponse, profile: ProfileResponse | null, accessToken?: string, refreshToken?: string) => {
       dispatch({
         type: "LOGIN_SUCCESS",
-        payload: { user, profile },
+        payload: { user, profile, accessToken, refreshToken },
       });
     },
     []

@@ -84,8 +84,9 @@ export interface DataManagementTableProps {
   description: string;
   data: BaseItem[];
   columns: TableColumn[];
-  formFields: FormField[] | ((isEdit: boolean, item?: BaseItem, formData?: Record<string, unknown>) => FormField[]);
+  formFields?: FormField[] | ((isEdit: boolean, item?: BaseItem, formData?: Record<string, unknown>) => FormField[]);
   filterOptions?: FilterOption[];
+  customFilter?: (items: BaseItem[], filters: Record<string, string>) => BaseItem[];
   onAdd?: (item: Omit<BaseItem, "id">) => void | Promise<void>;
   onEdit?: (id: string | number, item: Partial<BaseItem>) => void | Promise<void>;
   onDelete?: (id: string | number) => void | Promise<void>;
@@ -100,6 +101,7 @@ export interface DataManagementTableProps {
   onViewParentContacts?: (student: BaseItem) => void;
   onViewClassList?: (section: BaseItem) => void;
   onViewProfile?: (id: string | number) => void | Promise<void>;
+  onViewPackage?: (item: BaseItem) => void;
   searchPlaceholder?: string;
   addButtonText?: string;
   editModalTitle?: string;
@@ -121,6 +123,7 @@ export interface DataManagementTableProps {
     viewParentContacts?: boolean;
     viewClassList?: boolean;
     viewProfile?: boolean;
+    viewPackage?: boolean;
   } | ((item: BaseItem) => {
     edit?: boolean;
     statusToggle?: boolean;
@@ -134,6 +137,7 @@ export interface DataManagementTableProps {
     viewParentContacts?: boolean;
     viewClassList?: boolean;
     viewProfile?: boolean;
+    viewPackage?: boolean;
   });
 }
 
@@ -144,6 +148,7 @@ export function DataManagementTable({
   columns,
   formFields,
   filterOptions = [],
+  customFilter,
   onAdd,
   onEdit,
   onDelete,
@@ -179,7 +184,7 @@ export function DataManagementTable({
 
   // Helper function to get form fields array
   const getFormFields = (): FormField[] => {
-    return typeof formFields === 'function' ? formFields(isEditMode, editingItem ? items.find(item => item.id === editingItem) : undefined, formData) : formFields;
+    return typeof formFields === 'function' ? formFields(isEditMode, editingItem ? items.find(item => item.id === editingItem) : undefined, formData) : (formFields || []);
   };
   const [deletingItemIds, setDeletingItemIds] = useState<Set<string | number>>(
     new Set()
@@ -225,10 +230,12 @@ export function DataManagementTable({
       });
 
     // Additional filters
-    const matchesFilters = Object.entries(filters).every(([key, value]) => {
-      if (value === "All" || value === "") return true;
-      return item[key] === value;
-    });
+    const matchesFilters = customFilter
+      ? customFilter([item], filters).length > 0
+      : Object.entries(filters).every(([key, value]) => {
+          if (value === "All" || value === "") return true;
+          return item[key] === value;
+        });
 
     return matchesSearch && matchesFilters;
   });
@@ -350,7 +357,7 @@ export function DataManagementTable({
 
       // Calculate form data with fields for edit mode
       const editFormData: Record<string, unknown> = {};
-      const fields = typeof formFields === 'function' ? formFields(true, itemToEdit) : formFields;
+      const fields = typeof formFields === 'function' ? formFields(true, itemToEdit) : (formFields || []);
       fields.forEach((field) => {
         editFormData[field.key] = itemToEdit[field.key] || "";
       });
@@ -496,7 +503,8 @@ export function DataManagementTable({
       actions.moveStudent ||
       actions.markInactive ||
       actions.viewParentContacts ||
-      actions.viewClassList
+      actions.viewClassList ||
+      actions.viewPackage
     )) ||
     typeof actions === 'function'
   );
@@ -707,6 +715,10 @@ export function DataManagementTable({
     }
     return "bg-gray-100 text-gray-800";
   };
+
+  function onViewPackage(item: BaseItem): void {
+    throw new Error("Function not implemented.");
+  }
 
   return (
     <>
@@ -1017,11 +1029,17 @@ export function DataManagementTable({
                                       View Class List
                                     </DropdownMenuItem>
                                   )}
+                                  {getItemActions(item).viewPackage && (
+                                    <DropdownMenuItem onClick={() => onViewPackage?.(item)}>
+                                      View Package
+                                    </DropdownMenuItem>
+                                  )}
                                   {(getItemActions(item).assignStudent ||
                                     getItemActions(item).moveStudent ||
                                     getItemActions(item).markInactive ||
                                     getItemActions(item).viewParentContacts ||
-                                    getItemActions(item).viewClassList) &&
+                                    getItemActions(item).viewClassList ||
+                                    getItemActions(item).viewPackage) &&
                                     (getItemActions(item).changeEmail ||
                                       getItemActions(item).resetPassword ||
                                       getItemActions(item).resetOtp) && <DropdownMenuSeparator />}

@@ -13,6 +13,7 @@ import com.kapston.CTU_DB_API.repository.ProfileRepository
 import com.kapston.CTU_DB_API.repository.RecordApprovalRepository
 import com.kapston.CTU_DB_API.repository.RecordRepository
 import com.kapston.CTU_DB_API.service.abstraction.RecordService
+import com.kapston.CTU_DB_API.service.abstraction.SectionService
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.LocalDateTime
@@ -22,7 +23,8 @@ import java.util.*
 class RecordServiceImplementation(
     private val recordRepository: RecordRepository,
     private val recordApprovalRepository: RecordApprovalRepository,
-    private val profileRepository: ProfileRepository
+    private val profileRepository: ProfileRepository,
+    private val sectionService: SectionService
 ) : RecordService {
 
     @Transactional(readOnly = true)
@@ -128,7 +130,7 @@ class RecordServiceImplementation(
 
     @Transactional
     override fun compileQuarterPackage(sectionId: UUID, quarter: String, teacherId: UUID): QuarterPackageResponse {
-        val quarterEnum = com.kapston.CTU_DB_API.domain.Enums.Quarter.valueOf(quarter.uppercase())
+        val quarterEnum = com.kapston.CTU_DB_API.domain.Enums.Quarter.fromString(quarter)
 
         // Check if package already exists
         val existingPackage = recordRepository.findBySectionAndQuarter(sectionId, quarter)
@@ -182,13 +184,7 @@ class RecordServiceImplementation(
         status = status,
         submittedAt = submittedAt,
         adviser = adviser?.let {
-            AdviserResponse(
-                id = it.id!!,
-                firstName = it.firstName,
-                lastName = it.lastName,
-                fullName = "${it.firstName} ${it.lastName}",
-                isAdviser = it.isAdviser
-            )
+            AdviserResponse.fromEntity(it, sectionService)
         },
         createdAt = createdAt,
         updatedAt = updatedAt
@@ -197,13 +193,7 @@ class RecordServiceImplementation(
     private fun RecordApprovalEntity.toResponse(): RecordApprovalResponse = RecordApprovalResponse(
         id = id!!,
         packageId = quarterPackage.id!!,
-        approver = AdviserResponse(
-            id = approver.id!!,
-            firstName = approver.firstName,
-            lastName = approver.lastName,
-            fullName = "${approver.firstName} ${approver.lastName}",
-            isAdviser = approver.isAdviser
-        ),
+        approver = AdviserResponse.fromEntity(approver, sectionService),
         action = action,
         remarks = remarks,
         createdAt = createdAt

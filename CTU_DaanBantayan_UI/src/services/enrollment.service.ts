@@ -33,6 +33,9 @@ export interface StudentWithEnrollmentResponse {
   currentSectionName: string | null;
   parentName: string;
   parentContact: string;
+  enrolledAt?: string;
+  schoolYear?: string;
+  quarter?: Quarter;
 }
 
 export interface EnrollmentRequest {

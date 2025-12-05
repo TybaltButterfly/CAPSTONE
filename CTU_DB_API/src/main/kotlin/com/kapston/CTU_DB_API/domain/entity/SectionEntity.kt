@@ -20,9 +20,14 @@ class SectionEntity(
     @Column(name = "grade_level", nullable = false)
     var gradeLevel: String,
 
-    @OneToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "adviser_id", nullable = true)
-    var adviser: ProfileEntity?,
+    @Column(name = "adviser_id", nullable = true)
+    var adviserId: UUID?,
+
+    @Column(name = "adviser_name", nullable = true)
+    var adviserName: String?,
+
+    @Column(nullable = true)
+    var capacity: Int? = null,
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
@@ -42,12 +47,5 @@ class SectionEntity(
 )
 
 {
-    fun toResponse(): SectionResponse = SectionResponse(
-        id = id!!,
-        name,
-        gradeLevel,
-        adviser = adviser?.let {
-            ProfileResponse.fromEntity(it)
-        }
-    )
+    fun toResponse(): SectionResponse = SectionResponse.fromEntity(this)
 }

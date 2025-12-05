@@ -67,11 +67,22 @@ class GradesService {
   async getGradesForSection(
     sectionId: string,
     subjectId: string,
-    quarter: string
+    quarter?: string
   ): Promise<GradeResponse[]> {
+    let activeQuarter = quarter;
+    if (!activeQuarter) {
+      try {
+        const { settingsService } = await import('@/services/settings.service');
+        const activeQuarterData = await settingsService.getActiveQuarter();
+        activeQuarter = activeQuarterData?.activeQuarter;
+      } catch (error) {
+        console.warn('Failed to fetch active quarter for grades, using no quarter filter:', error);
+      }
+    }
+
     try {
       const response = await apiClient.get<GradeResponse[]>(
-        `/api/grades/section/${sectionId}/subject/${subjectId}?quarter=${quarter}`
+        `/api/grades/section/${sectionId}/subject/${subjectId}${activeQuarter ? `?quarter=${activeQuarter}` : ''}`
       );
       return response.data;
     } catch (error) {

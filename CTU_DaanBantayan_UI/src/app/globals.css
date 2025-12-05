@@ -96,6 +96,57 @@
   --sidebar-ring: oklch(45% 0.15 247);
 }
 
+.dark {
+  /* CTU Academic Theme - Dark Mode */
+  --radius: 0.75rem;
+
+  /* Primary Colors - CTU Blue (darker for dark mode) */
+  --background: oklch(15% 0.02 247);
+  --foreground: oklch(95% 0.005 247);
+  --card: oklch(18% 0.015 247);
+  --card-foreground: oklch(95% 0.005 247);
+  --popover: oklch(18% 0.015 247);
+  --popover-foreground: oklch(95% 0.005 247);
+
+  /* CTU Brand Colors - Dark Mode */
+  --primary: oklch(55% 0.18 247); /* Brighter CTU Blue for dark mode */
+  --primary-foreground: oklch(15% 0.02 247);
+  --secondary: oklch(25% 0.01 247);
+  --secondary-foreground: oklch(90% 0.005 247);
+
+  /* Academic Accents - Dark Mode */
+  --muted: oklch(22% 0.008 247);
+  --muted-foreground: oklch(70% 0.01 247);
+  --accent: oklch(55% 0.15 145); /* Brighter teal accent */
+  --accent-foreground: oklch(15% 0.02 247);
+
+  /* Status Colors - Dark Mode */
+  --destructive: oklch(65% 0.18 15); /* Brighter red for dark mode */
+  --destructive-foreground: oklch(15% 0.02 15);
+
+  /* Interface Elements - Dark Mode */
+  --border: oklch(25% 0.008 247);
+  --input: oklch(20% 0.005 247);
+  --ring: oklch(55% 0.18 247);
+
+  /* Chart Colors - Dark Mode Palette */
+  --chart-1: oklch(60% 0.18 15); /* Red */
+  --chart-2: oklch(55% 0.15 245); /* Blue */
+  --chart-3: oklch(60% 0.15 145); /* Green */
+  --chart-4: oklch(70% 0.18 85); /* Orange */
+  --chart-5: oklch(55% 0.15 285); /* Purple */
+
+  /* Sidebar - Dark Mode */
+  --sidebar: oklch(20% 0.008 247);
+  --sidebar-foreground: oklch(90% 0.005 247);
+  --sidebar-primary: oklch(55% 0.18 247);
+  --sidebar-primary-foreground: oklch(15% 0.02 247);
+  --sidebar-accent: oklch(28% 0.02 247);
+  --sidebar-accent-foreground: oklch(85% 0.005 247);
+  --sidebar-border: oklch(30% 0.01 247);
+  --sidebar-ring: oklch(55% 0.18 247);
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

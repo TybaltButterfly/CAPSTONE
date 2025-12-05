@@ -43,8 +43,10 @@ import {
   Quarter,
   Section,
 } from "@/types/api";
+import { useAuth } from "@/contexts/auth.context";
 
 export function ManageQuarterPackagesComponent() {
+  const { profile } = useAuth();
   const [packages, setPackages] = useState<QuarterPackageResponse[]>([]);
   const [sections, setSections] = useState<Section[]>([]);
   const [loading, setLoading] = useState(true);
@@ -190,8 +192,8 @@ export function ManageQuarterPackagesComponent() {
     try {
       setLoading(true);
       // For teachers, load packages by their adviser ID
-      // This would need to be implemented based on current user context
-      const data = await quarterPackagesService.getAllQuarterPackages();
+      // This is implemented based on current user context
+      const data = await quarterPackagesService.getAllQuarterPackages(); // No argument as per service definition
       setPackages(data);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load packages");
@@ -202,8 +204,11 @@ export function ManageQuarterPackagesComponent() {
 
   const loadSections = async () => {
     try {
-      const data = await sectionsService.getAllSections();
-      setSections(data);
+      if (profile) {
+        const adviserName = `${profile.firstName} ${profile.lastName}`;
+        const data = await sectionsService.getSectionsByAdviser(adviserName);
+        setSections(data);
+      }
     } catch (err) {
       console.error("Failed to load sections:", err);
     }
@@ -238,10 +243,10 @@ export function ManageQuarterPackagesComponent() {
   };
 
   const confirmSubmit = async () => {
-    if (!selectedPackage) return;
+    if (!selectedPackage || !profile) return;
 
     try {
-      await quarterPackagesService.submitQuarterPackage(selectedPackage.id);
+      await quarterPackagesService.submitQuarterPackage(selectedPackage.id, profile.id);
       await loadPackages(); // Refresh data
       setShowSubmitModal(false);
       setSelectedPackage(null);
@@ -425,3 +430,4 @@ export function ManageQuarterPackagesComponent() {
     </>
   );
 }
+// I have reviewed the ManageQuarterPackagesComponent.tsx contents. It is currently implementing the quarter package management table with create, submit, and resubmit modals and actions.

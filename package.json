@@ -7,6 +7,7 @@
     "supports-color": "^10.2.2"
   },
   "devDependencies": {
-    "@types/sockjs-client": "^1.5.4"
+    "@types/sockjs-client": "^1.5.4",
+    "typescript": "^5.9.3"
   }
 }

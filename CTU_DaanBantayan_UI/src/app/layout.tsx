@@ -23,6 +23,9 @@ export const metadata: Metadata = {
   title: "Multifunctional Classroom Management Tool",
   description:
     "Academia de San Martin - Multifunctional Classroom Management Tool",
+  icons: {
+    icon: "/logoadsm.jpg",
+  },
 };
 
 export default function RootLayout({

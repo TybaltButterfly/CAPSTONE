@@ -1,18 +1,17 @@
 package com.kapston.CTU_DB_API.controller
 
-import com.kapston.CTU_DB_API.domain.Enums.Role
 import com.kapston.CTU_DB_API.domain.dto.response.*
 import com.kapston.CTU_DB_API.repository.UserRepository
 import com.kapston.CTU_DB_API.service.abstraction.ReportsService
 import com.kapston.CTU_DB_API.utility.JwtUtils
-import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
+import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.web.bind.annotation.*
-import org.springframework.web.server.ResponseStatusException
 import java.util.*
 
 @RestController
 @RequestMapping("/api/reports")
+@PreAuthorize("hasRole('ADMIN') or hasRole('TEACHER')")
 class ReportsController(
     private val reportsService: ReportsService,
     private val jwtUtils: JwtUtils,
@@ -154,13 +153,7 @@ class ReportsController(
     }
 
     private fun validateUserAccess(jwt: String) {
-        val userId = jwtUtils.getUserIdFromToken(jwt)
-        val user = userRepository.findById(UUID.fromString(userId)).orElseThrow {
-            ResponseStatusException(HttpStatus.UNAUTHORIZED, "User not found")
-        }
-        // Allow access for ADMIN and TEACHER roles
-        if (user.role != Role.ADMIN && user.role != Role.TEACHER) {
-            throw ResponseStatusException(HttpStatus.FORBIDDEN, "Access denied. Insufficient permissions.")
-        }
+        // Access control is now handled by @PreAuthorize at class level
+        // This method can be removed or kept for additional validation if needed
     }
 }

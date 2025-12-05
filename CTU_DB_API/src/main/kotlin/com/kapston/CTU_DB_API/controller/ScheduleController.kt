@@ -1,63 +1,31 @@
 package com.kapston.CTU_DB_API.controller
 
-import com.kapston.CTU_DB_API.domain.dto.request.CreateScheduleByIdRequest
-import com.kapston.CTU_DB_API.domain.dto.request.ScheduleRequest
-import com.kapston.CTU_DB_API.domain.dto.request.UpdateScheduleByIdRequest
-import com.kapston.CTU_DB_API.domain.dto.response.ScheduleResponse
+import com.kapston.CTU_DB_API.domain.Enums.Quarter
+import com.kapston.CTU_DB_API.domain.dto.request.ScheduleCreateRequest
+import com.kapston.CTU_DB_API.domain.dto.request.ScheduleUpdateRequest
+import com.kapston.CTU_DB_API.domain.dto.response.*
 import com.kapston.CTU_DB_API.service.abstraction.ScheduleService
-import com.kapston.CTU_DB_API.utility.JwtUtils
-import jakarta.validation.Valid
-import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
+import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.web.bind.annotation.*
-import java.util.UUID
+import java.util.*
 
 @RestController
 @RequestMapping("/api/schedules")
+@PreAuthorize("hasRole('ADMIN') or hasRole('TEACHER')")
 class ScheduleController(
-    private val scheduleService: ScheduleService,
-    private val jwtUtils: JwtUtils
+    private val scheduleService: ScheduleService
 ) {
-    @PostMapping
-    fun save(
-        @CookieValue("jwt") jwt: String,
-        @Valid @RequestBody(required = true) scheduleRequest: ScheduleRequest
-    ): ResponseEntity<String> {
-        jwtUtils.validateAccessToken(jwt)
-        val scheduleResponse = scheduleService.save(scheduleRequest)
-
-        return ResponseEntity.status(HttpStatus.OK).body(scheduleResponse)
-    }
-
-    @PostMapping("/create-by-ids")
-    fun saveByIds(
-        @CookieValue("jwt") jwt: String,
-        @Valid @RequestBody(required = true) scheduleRequest: CreateScheduleByIdRequest
-    ): ResponseEntity<String> {
-        jwtUtils.validateAccessToken(jwt)
-        val scheduleResponse = scheduleService.saveByIds(scheduleRequest)
-
-        return ResponseEntity.status(HttpStatus.OK).body(scheduleResponse)
-    }
 
     @GetMapping
-    fun getAllSchedules(
-        @CookieValue("jwt") jwt: String
-    ): ResponseEntity<List<ScheduleResponse>> {
-        jwtUtils.validateAccessToken(jwt)
+    fun getAllSchedules(): ResponseEntity<List<ScheduleResponse>> {
         val schedules = scheduleService.getAllSchedules()
-
         return ResponseEntity.ok(schedules)
     }
 
     @GetMapping("/{id}")
-    fun getScheduleById(
-        @CookieValue("jwt") jwt: String,
-        @PathVariable id: UUID
-    ): ResponseEntity<ScheduleResponse> {
-        jwtUtils.validateAccessToken(jwt)
+    fun getScheduleById(@PathVariable id: UUID): ResponseEntity<ScheduleResponse> {
         val schedule = scheduleService.getScheduleById(id)
-
         return if (schedule != null) {
             ResponseEntity.ok(schedule)
         } else {
@@ -65,50 +33,101 @@ class ScheduleController(
         }
     }
 
-    @PutMapping("/{id}")
-    fun updateSchedule(
-        @CookieValue("jwt") jwt: String,
-        @PathVariable id: UUID,
-        @Valid @RequestBody(required = true) scheduleRequest: ScheduleRequest
-    ): ResponseEntity<ScheduleResponse> {
-        jwtUtils.validateAccessToken(jwt)
-        val updatedSchedule = scheduleService.updateSchedule(id, scheduleRequest)
-
-        return ResponseEntity.ok(updatedSchedule)
+    @GetMapping("/section/{sectionId}")
+    fun getSchedulesBySectionId(@PathVariable sectionId: UUID): ResponseEntity<List<ScheduleResponse>> {
+        val schedules = scheduleService.getSchedulesBySectionId(sectionId)
+        return ResponseEntity.ok(schedules)
     }
 
-    @PutMapping("/{id}/update-by-ids")
-    fun updateScheduleByIds(
-        @CookieValue("jwt") jwt: String,
-        @PathVariable id: UUID,
-        @Valid @RequestBody(required = true) scheduleRequest: UpdateScheduleByIdRequest
-    ): ResponseEntity<ScheduleResponse> {
-        jwtUtils.validateAccessToken(jwt)
-        val updatedSchedule = scheduleService.updateScheduleByIds(id, scheduleRequest)
-
-        return ResponseEntity.ok(updatedSchedule)
-    }
-
-    @DeleteMapping("/{id}")
-    fun deleteSchedule(
-        @CookieValue("jwt") jwt: String,
-        @PathVariable id: UUID
-    ): ResponseEntity<String> {
-        jwtUtils.validateAccessToken(jwt)
-        val result = scheduleService.deleteSchedule(id)
-
-        return ResponseEntity.ok(result)
+    @GetMapping("/teacher/{teacherId}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'TEACHER', 'ADVISER')")
+    fun getSchedulesByTeacherId(
+        @PathVariable teacherId: UUID
+    ): ResponseEntity<List<ScheduleResponse>> {
+        val schedules = scheduleService.getSchedulesByTeacherId(teacherId)
+        return ResponseEntity.ok(schedules)
     }
 
     @GetMapping("/teacher/{teacherId}/quarter")
+    @PreAuthorize("hasAnyRole('ADMIN', 'TEACHER', 'ADVISER')")
     fun getTeacherSchedulesByQuarter(
-        @CookieValue("jwt") jwt: String,
         @PathVariable teacherId: UUID,
-        @RequestParam(required = false) quarter: String?
+        @RequestParam(required = false) quarter: Quarter?
     ): ResponseEntity<List<ScheduleResponse>> {
-        jwtUtils.validateAccessToken(jwt)
         val schedules = scheduleService.getTeacherSchedulesByQuarter(teacherId, quarter)
-
         return ResponseEntity.ok(schedules)
+    }
+
+    @GetMapping("/subject/{subjectId}")
+    fun getSchedulesBySubjectId(@PathVariable subjectId: UUID): ResponseEntity<List<ScheduleResponse>> {
+        val schedules = scheduleService.getSchedulesBySubjectId(subjectId)
+        return ResponseEntity.ok(schedules)
+    }
+
+    @GetMapping("/day/{day}")
+    fun getSchedulesByDay(@PathVariable day: String): ResponseEntity<List<ScheduleResponse>> {
+        val schedules = scheduleService.getSchedulesByDay(day)
+        return ResponseEntity.ok(schedules)
+    }
+
+    @GetMapping("/quarter/{quarter}")
+    @PreAuthorize("hasRole('ADMIN')")
+    fun getAllSchedulesByQuarter(@PathVariable quarter: Quarter): ResponseEntity<List<ScheduleResponse>> {
+        val schedules = scheduleService.getAllSchedulesByQuarter(quarter.name) // Convert enum to String
+        return ResponseEntity.ok(schedules)
+    }
+
+    @PostMapping
+    fun createSchedule(@RequestBody scheduleRequest: ScheduleCreateRequest): ResponseEntity<ScheduleResponse> {
+        val schedule = scheduleService.createSchedule(scheduleRequest)
+        return ResponseEntity.ok(schedule)
+    }
+
+    @PutMapping("/{id}")
+    fun updateSchedule(@PathVariable id: UUID, @RequestBody scheduleRequest: ScheduleUpdateRequest): ResponseEntity<ScheduleResponse> {
+        val schedule = scheduleService.updateSchedule(id, scheduleRequest)
+        return ResponseEntity.ok(schedule)
+    }
+
+    @DeleteMapping("/{id}")
+    fun deleteSchedule(@PathVariable id: UUID): ResponseEntity<Void> {
+        scheduleService.deleteSchedule(id)
+        return ResponseEntity.noContent().build()
+    }
+
+    @GetMapping("/conflicts")
+    fun checkScheduleConflicts(
+        @RequestParam sectionId: UUID,
+        @RequestParam day: String,
+        @RequestParam startTime: String,
+        @RequestParam endTime: String,
+        @RequestParam(required = false) excludeScheduleId: UUID?
+    ): ResponseEntity<List<ScheduleConflictResponse>> {
+        val conflicts = scheduleService.checkScheduleConflicts(sectionId, day, startTime, endTime, excludeScheduleId)
+        return ResponseEntity.ok(conflicts)
+    }
+
+    @GetMapping("/teacher-conflicts")
+    fun checkTeacherScheduleConflicts(
+        @RequestParam teacherId: UUID,
+        @RequestParam day: String,
+        @RequestParam startTime: String,
+        @RequestParam endTime: String,
+        @RequestParam(required = false) excludeScheduleId: UUID?
+    ): ResponseEntity<List<ScheduleConflictResponse>> {
+        val conflicts = scheduleService.checkTeacherScheduleConflicts(teacherId, day, startTime, endTime, excludeScheduleId)
+        return ResponseEntity.ok(conflicts)
+    }
+
+    @GetMapping("/room-conflicts")
+    fun checkRoomScheduleConflicts(
+        @RequestParam roomId: UUID,
+        @RequestParam day: String,
+        @RequestParam startTime: String,
+        @RequestParam endTime: String,
+        @RequestParam(required = false) excludeScheduleId: UUID?
+    ): ResponseEntity<List<ScheduleConflictResponse>> {
+        val conflicts = scheduleService.checkRoomScheduleConflicts(roomId, day, startTime, endTime, excludeScheduleId)
+        return ResponseEntity.ok(conflicts)
     }
 }

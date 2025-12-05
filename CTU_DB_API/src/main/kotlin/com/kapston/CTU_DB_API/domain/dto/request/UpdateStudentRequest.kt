@@ -21,19 +21,19 @@ data class UpdateStudentRequest(
 ) {
     // Validate contact numbers if provided
     init {
-        if (contactNumber != null) {
-            require(ContactNumberUtils.isValidContactNumber(contactNumber)) {
-                "Contact number must be in format 09XX XXX XXXX or 09XXXXXXXXX"
+        if (contactNumber != null && contactNumber.isNotBlank()) {
+            require(ContactNumberUtils.standardizeContactNumber(contactNumber) != null) {
+                "Contact number must be a valid Philippine mobile number (e.g., 09123456789, +639123456789, 9123456789)"
             }
         }
-        if (parentContact != null) {
-            require(ContactNumberUtils.isValidContactNumber(parentContact)) {
-                "Parent contact number must be in format 09XX XXX XXXX or 09XXXXXXXXX"
+        if (parentContact != null && parentContact.isNotBlank()) {
+            require(ContactNumberUtils.standardizeContactNumber(parentContact) != null) {
+                "Parent contact number must be a valid Philippine mobile number (e.g., 09123456789, +639123456789, 9123456789)"
             }
         }
     }
 
     // Standardized contact numbers
-    val standardizedContactNumber: String? = contactNumber?.let { ContactNumberUtils.standardizeContactNumber(it) }
-    val standardizedParentContact: String? = parentContact?.let { ContactNumberUtils.standardizeContactNumber(it) }
+    val standardizedContactNumber: String? = contactNumber?.takeIf { it.isNotBlank() }?.let { ContactNumberUtils.standardizeContactNumber(it) }
+    val standardizedParentContact: String? = parentContact?.takeIf { it.isNotBlank() }?.let { ContactNumberUtils.standardizeContactNumber(it) }
 }

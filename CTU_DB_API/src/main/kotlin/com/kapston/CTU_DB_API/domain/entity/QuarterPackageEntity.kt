@@ -2,7 +2,9 @@ package com.kapston.CTU_DB_API.domain.entity
 
 import com.kapston.CTU_DB_API.domain.Enums.PackageStatus
 import com.kapston.CTU_DB_API.domain.Enums.Quarter
+import com.kapston.CTU_DB_API.domain.dto.response.AdviserResponse
 import com.kapston.CTU_DB_API.domain.dto.response.QuarterPackageResponse
+import com.kapston.CTU_DB_API.service.abstraction.SectionService
 import jakarta.persistence.*
 import org.hibernate.annotations.CreationTimestamp
 import org.hibernate.annotations.UpdateTimestamp
@@ -18,6 +20,7 @@ class QuarterPackageEntity(
     var section: SectionEntity,
 
     @Enumerated(EnumType.STRING)
+    @Convert(converter = com.kapston.CTU_DB_API.config.QuarterAttributeConverter::class)
     @Column(nullable = false)
     var quarter: Quarter,
 
@@ -31,6 +34,9 @@ class QuarterPackageEntity(
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "adviser_id", nullable = true)
     var adviser: ProfileEntity?,
+
+    @Column(length = 1000)
+    var remarks: String? = null,
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
@@ -46,20 +52,14 @@ class QuarterPackageEntity(
 )
 
 {
-    fun toResponse(): QuarterPackageResponse = QuarterPackageResponse(
+    fun toResponse(sectionService: SectionService): QuarterPackageResponse = QuarterPackageResponse(
         id = id!!,
         section = section.toResponse(),
         quarter = quarter,
         status = status,
         submittedAt = submittedAt,
         adviser = adviser?.let {
-            com.kapston.CTU_DB_API.domain.dto.response.AdviserResponse(
-                id = it.id!!,
-                firstName = it.firstName,
-                lastName = it.lastName,
-                fullName = "${it.firstName} ${it.lastName}",
-                isAdviser = it.isAdviser
-            )
+            AdviserResponse.fromEntity(it, sectionService)
         },
         createdAt = createdAt,
         updatedAt = updatedAt

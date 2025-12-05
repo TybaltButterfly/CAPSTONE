@@ -27,6 +27,7 @@ import { toast } from "sonner";
 type ExtendedCreateProfileRequest = CreateProfileRequest & {
   parentGuardianName?: string;
   parentGuardianContact?: string;
+  lrn?: string;
   password?: string;
   confirmPassword?: string;
 };
@@ -57,7 +58,7 @@ export default function ProfileCompletionModal({
     address: "",
     birthDate: "",
     gender: Gender.MALE,
-    ...(user?.role === "STUDENT" && { parentGuardianName: "", parentGuardianContact: "" }),
+    ...(user?.role === "STUDENT" && { parentGuardianName: "", parentGuardianContact: "", lrn: "", password: "", confirmPassword: "" }),
     ...(user?.role === "TEACHER" && { password: "", confirmPassword: "" }),
   });
 
@@ -256,7 +257,7 @@ export default function ProfileCompletionModal({
       errors.address = "Complete address is required";
     }
 
-    // Parent/Guardian validation for students
+    // Parent/Guardian and Student-specific validation for students
     if (user?.role === "STUDENT") {
       if (!formData.parentGuardianName?.trim()) {
         errors.parentGuardianName = "Parent/Guardian name is required";
@@ -272,6 +273,28 @@ export default function ProfileCompletionModal({
           errors.parentGuardianContact =
             "Please enter a valid Philippine mobile number (09XX XXX XXXX)";
         }
+      }
+
+      // LRN validation for students
+      if (!formData.lrn?.trim()) {
+        errors.lrn = "LRN is required";
+      } else if (!/^\d{12}$/.test(formData.lrn.trim())) {
+        errors.lrn = "LRN must be exactly 12 digits";
+      }
+
+      // Password validation for students
+      if (!formData.password?.trim()) {
+        errors.password = "Password is required";
+      } else if (formData.password.length < 8) {
+        errors.password = "Password must be at least 8 characters";
+      } else if (!/(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/.test(formData.password)) {
+        errors.password = "Password must contain at least one uppercase letter, one lowercase letter, and one number";
+      }
+
+      if (!formData.confirmPassword?.trim()) {
+        errors.confirmPassword = "Please confirm your password";
+      } else if (formData.password !== formData.confirmPassword) {
+        errors.confirmPassword = "Passwords do not match";
       }
     }
 
@@ -714,6 +737,88 @@ export default function ProfileCompletionModal({
                               {validationErrors.parentGuardianContact}
                             </p>
                           )}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="border-t pt-4">
+                      <Label className="text-base font-medium text-purple-700">
+                        Student Information
+                      </Label>
+                      <p className="text-sm text-muted-foreground mb-3">
+                        Please provide your Learner Reference Number (LRN) and set your password.
+                      </p>
+
+                      <div className="space-y-4">
+                        <div className="space-y-2">
+                          <Label htmlFor="lrn">Learner Reference Number (LRN) *</Label>
+                          <Input
+                            id="lrn"
+                            type="text"
+                            value={formData.lrn || ""}
+                            onChange={(e) =>
+                              handleInputChange("lrn", e.target.value)
+                            }
+                            placeholder="Enter your 12-digit LRN"
+                            required={user?.role === "STUDENT"}
+                            disabled={loading}
+                            className={`text-sm sm:text-base ${
+                              validationErrors.lrn ? "border-red-500" : ""
+                            }`}
+                          />
+                          {validationErrors.lrn && (
+                            <p className="text-sm text-red-500">
+                              {validationErrors.lrn}
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+                          <div className="space-y-2">
+                            <Label htmlFor="studentPassword">Password *</Label>
+                            <Input
+                              id="studentPassword"
+                              type="password"
+                              value={formData.password || ""}
+                              onChange={(e) =>
+                                handleInputChange("password", e.target.value)
+                              }
+                              placeholder="Enter your password"
+                              required={user?.role === "STUDENT"}
+                              disabled={loading}
+                              className={`text-sm sm:text-base ${
+                                validationErrors.password ? "border-red-500" : ""
+                              }`}
+                            />
+                            {validationErrors.password && (
+                              <p className="text-sm text-red-500">
+                                {validationErrors.password}
+                              </p>
+                            )}
+                          </div>
+
+                          <div className="space-y-2">
+                            <Label htmlFor="studentConfirmPassword">Confirm Password *</Label>
+                            <Input
+                              id="studentConfirmPassword"
+                              type="password"
+                              value={formData.confirmPassword || ""}
+                              onChange={(e) =>
+                                handleInputChange("confirmPassword", e.target.value)
+                              }
+                              placeholder="Confirm your password"
+                              required={user?.role === "STUDENT"}
+                              disabled={loading}
+                              className={`text-sm sm:text-base ${
+                                validationErrors.confirmPassword ? "border-red-500" : ""
+                              }`}
+                            />
+                            {validationErrors.confirmPassword && (
+                              <p className="text-sm text-red-500">
+                                {validationErrors.confirmPassword}
+                              </p>
+                            )}
+                          </div>
                         </div>
                       </div>
                     </div>

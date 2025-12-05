@@ -29,4 +29,15 @@ interface FeedbackService {
     ): FeedbackResponse
 
     fun deleteFeedback(feedbackId: UUID)
+
+    fun addStudentResponse(
+        feedbackId: UUID,
+        response: String
+    ): FeedbackResponse
+
+    fun markResponseReviewed(feedbackId: UUID): FeedbackResponse
+
+    fun getFeedbackWithResponsesForTeacher(): List<FeedbackResponse>
+
+    fun getFeedbackWithResponsesForAdviser(): List<FeedbackResponse>
 }

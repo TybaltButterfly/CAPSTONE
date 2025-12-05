@@ -1,8 +1,11 @@
+import { Quarter } from './api';
+
 export interface SchoolYear {
+  yearRange: string;
   id: number;
   startDate: string;
   endDate: string;
-  termType: 'QUARTER' | 'SEMESTER';
+  termType: 'QUARTER';
   isActive: boolean;
   isArchived: boolean;
 }
@@ -51,19 +54,22 @@ export interface SchoolYearQuarter {
   startDate: string;
   endDate: string;
   status: 'UPCOMING' | 'ACTIVE' | 'CLOSED';
-  customMonths: number[];
   createdAt: string;
   updatedAt?: string;
 }
 
 export interface ActiveQuarterResponse {
   schoolYear: string;
-  activeQuarter: 'Q1' | 'Q2' | 'Q3' | 'Q4';
+  activeQuarter: Quarter;
   quarterDetails: {
     id: number;
     startDate: string;
     endDate: string;
     status: string;
   };
-  customMonths?: number[];
 }
+
+export interface ThemeSettings {
+  theme: 'light' | 'dark';
+}
+

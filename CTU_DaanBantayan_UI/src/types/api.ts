@@ -13,6 +13,7 @@ export enum Role {
   ADMIN = "ADMIN",
   TEACHER = "TEACHER",
   STUDENT = "STUDENT",
+  ADVISER = "ADVISER",
 }
 
 export enum SectionStatus {
@@ -64,10 +65,10 @@ export interface CreateSectionRequest {
   adviser: string; // ID of existing teacher profile
 }
 
-export interface UpdateSectionRequest extends CreateSectionRequest {
-  id: string;
-  createdAt: string;
-  updatedAt: string;
+export interface UpdateSectionRequest {
+  name: string;
+  gradeLevel: string;
+  adviser: string | null;
 }
 
 export interface SectionSearchParams {
@@ -90,6 +91,7 @@ export interface Profile extends BaseEntity {
   parentName?: string;
   parentContact?: string;
   gradeLevel?: string;
+  lrn?: string;
   user?: {
     id: string;
     email: string;
@@ -133,6 +135,7 @@ export interface CreateProfileRequest {
   parentName?: string; // Optional parent/guardian name for students
   parentContact?: string; // Optional parent/guardian contact for students
   gradeLevel?: string; // Optional grade level for students
+  lrn?: string; // Optional LRN for students
   password?: string; // Optional password field for teachers during profile creation
   confirmPassword?: string; // Optional confirm password field for teachers
 }
@@ -143,7 +146,7 @@ export interface UpdateProfileRequest {
   lastName: string;
   gender: Gender;
   birthDate: string; // YYYY-MM-DD format
-  contactNumber?: string; // Make optional for updates
+  contactNumber?: string | null; // Make optional for updates
   address: string;
   parentName?: string; // Optional parent/guardian name for students
   parentContact?: string; // Optional parent/guardian contact for students
@@ -166,8 +169,8 @@ export interface Schedule extends BaseEntity {
   subject: Subject;
   section: Section;
   days: string;
-  startTime: string; // ISO 8601 format
-  endTime: string; // ISO 8601 format
+  startTime: string; // HH:mm format
+  endTime: string; // HH:mm format
 }
 
 // Backend response interfaces matching Kotlin data classes
@@ -212,8 +215,8 @@ export interface ScheduleResponse extends BaseEntity {
   subject: SubjectSummary;
   section: SectionSummary;
   days: string;
-  startTime: string; // ISO 8601 format
-  endTime: string; // ISO 8601 format
+  startTime: string; // HH:mm format
+  endTime: string; // HH:mm format
 }
 
 export interface CreateScheduleRequest {
@@ -429,7 +432,9 @@ export enum PackageStatus {
   PENDING = "PENDING",
   APPROVED = "APPROVED",
   RETURNED = "RETURNED",
+  FORWARDED_TO_ADMIN = "FORWARDED_TO_ADMIN",
   PUBLISHED = "PUBLISHED",
+  SUBMITTED = "SUBMITTED",
 }
 
 export enum ApprovalAction {
@@ -438,12 +443,15 @@ export enum ApprovalAction {
 }
 
 export interface QuarterPackageResponse {
+  subject: any;
   id: string;
   section: SectionResponse;
   quarter: Quarter;
   status: PackageStatus;
   submittedAt: string | null;
   adviser: AdviserResponse | null;
+  teacher: AdviserResponse | null;
+  remarks?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -517,6 +525,20 @@ export interface FeedbackReportResponse {
   createdAt: string;
 }
 
+export interface FeedbackResponse {
+  id: string;
+  studentId: string;
+  studentName: string;
+  sectionId: string;
+  sectionName: string;
+  quarter: string;
+  feedback: string;
+  studentResponse?: string;
+  responseReviewed: boolean;
+  createdAt: string;
+  updatedAt?: string;
+}
+
 export interface TeacherLoadReportResponse {
   teacherId: string;
   teacherName: string;
@@ -530,4 +552,49 @@ export interface UsageStatsResponse {
   activeSections: number;
   totalGrades: number;
   period: string;
+}
+
+// Student Response interface for adviser functionality
+export interface StudentResponse {
+  studentId: string;
+  userId: string;
+  profileId: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  middleName?: string;
+  gradeLevel?: string;
+  sectionId: string;
+  sectionName: string;
+  schoolYear: string;
+  quarter: string;
+  enrolledAt: string;
+  isActive: boolean;
+  hasCompleteProfile: boolean;
+}
+
+// Adviser suggestion request
+export interface AdviserSuggestionRequest {
+  suggestion: string;
+}
+
+// Notification Template interface for SMS messaging
+export interface NotificationTemplate {
+  id: number;
+  name: string;
+  content: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+// Grade Response interface for student grades
+export interface GradeResponse {
+  id: string;
+  studentId: string;
+  subjectId: string;
+  quarter: Quarter;
+  grade: number;
+  remarks?: string;
+  createdAt: string;
+  updatedAt?: string;
 }

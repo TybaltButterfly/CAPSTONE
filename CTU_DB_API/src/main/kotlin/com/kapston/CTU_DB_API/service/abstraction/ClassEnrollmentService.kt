@@ -29,4 +29,13 @@ interface ClassEnrollmentService {
 
     // Remove student from section (for transfers or withdrawals)
     fun removeStudentFromSection(studentId: UUID, sectionId: UUID): String
+
+    // Get enrollment count for a section
+    fun getEnrollmentCountForSection(sectionId: UUID): Int
+
+    // Remove student from all sections
+    fun removeStudentFromAllSections(studentId: UUID)
+
+    // Get all enrollments for a section
+    fun getEnrollmentsBySection(sectionId: UUID): List<com.kapston.CTU_DB_API.domain.entity.ClassEnrollmentEntity>
 }

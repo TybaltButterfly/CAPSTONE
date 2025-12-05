@@ -28,7 +28,7 @@ class StudentsService {
     middleName?: string;
     gender: string;
     birthDate: string;
-    contactNumber: string;
+    contactNumber?: string | null;
     address: string;
     parentName?: string;
     parentContact?: string;
@@ -39,10 +39,28 @@ class StudentsService {
     try {
       console.log("👤 Creating student with enrollment:", studentData);
 
-      const response = await apiClient.post<string>("/api/students", studentData);
+      const payload = {
+        email: studentData.email,
+        password: studentData.password,
+        firstName: studentData.firstName,
+        lastName: studentData.lastName,
+        middleName: studentData.middleName,
+        gender: studentData.gender,
+        birthDate: studentData.birthDate,
+        contactNumber: studentData.contactNumber,
+        address: studentData.address,
+        parentName: studentData.parentName ?? null,
+        parentContact: studentData.parentContact ?? null,
+        sectionId: studentData.sectionId,
+        schoolYear: studentData.schoolYear,
+        quarter: studentData.quarter
+      };
+
+      const response = await apiClient.post<string>("/api/students", payload);
 
       console.log("✅ Student created successfully");
       return response.data;
+
     } catch (error) {
       console.error("❌ Create student failed:", error);
       if (error instanceof ApiError) {
@@ -206,7 +224,7 @@ class StudentsService {
     middleName?: string;
     gender: string;
     birthDate: string;
-    contactNumber: string;
+    contactNumber?: string | null;
     address: string;
     parentName?: string;
     parentContact?: string;

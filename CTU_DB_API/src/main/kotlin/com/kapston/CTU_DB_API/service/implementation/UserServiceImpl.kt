@@ -5,6 +5,7 @@ import com.kapston.CTU_DB_API.CustomException.UserNotFoundException
 import com.kapston.CTU_DB_API.domain.Enums.Role
 import com.kapston.CTU_DB_API.domain.Enums.StatusEnum
 import com.kapston.CTU_DB_API.domain.dto.response.UserResponse
+import com.kapston.CTU_DB_API.domain.dto.response.toResponse
 import com.kapston.CTU_DB_API.domain.dto.request.LoginRequest
 import com.kapston.CTU_DB_API.domain.dto.request.RegisterRequest
 import com.kapston.CTU_DB_API.domain.dto.request.TokenRequest
@@ -16,9 +17,12 @@ import com.kapston.CTU_DB_API.repository.SectionRepository
 import com.kapston.CTU_DB_API.repository.UserRepository
 import com.kapston.CTU_DB_API.service.OtpService
 import com.kapston.CTU_DB_API.service.abstraction.ProfileService
+import com.kapston.CTU_DB_API.service.abstraction.SectionService
 import com.kapston.CTU_DB_API.service.abstraction.UserService
+import com.kapston.CTU_DB_API.utility.HashUtils.hashPassword
 import com.kapston.CTU_DB_API.utility.HashUtils.verifyPassword
 import com.kapston.CTU_DB_API.utility.JwtUtils
+import com.kapston.CTU_DB_API.utility.PasswordMigration
 import jakarta.persistence.EntityManager
 import org.slf4j.LoggerFactory
 import org.springframework.data.domain.PageRequest
@@ -38,7 +42,9 @@ class UserServiceImpl(
     private val otpService: OtpService,
     private val mailSender: JavaMailSender,
     private val entityManager: EntityManager,
-    private val profileService: ProfileService
+    private val profileService: ProfileService,
+    private val sectionService: SectionService,
+    private val passwordMigration: PasswordMigration
     ): UserService {
 
     private val logger = LoggerFactory.getLogger(UserServiceImpl::class.java)
@@ -47,21 +53,27 @@ class UserServiceImpl(
 
         val userExists = userRepo.existsByEmail(user.email)
 
-        if(userExists) {
+        if (userExists) {
             logger.warn("User creation failed: Email '${user.email}' already exists")
-            throw UserAlreadyExistsException("User with email '${user.email}' already exists. Please use a different email address.")
+            throw UserAlreadyExistsException(
+                "User with email '${user.email}' already exists. Please use a different email address."
+            )
         }
 
         try {
             logger.info("Creating new user with email: ${user.email} and role: ${user.role}")
+            
+            // toEntity() will handle nullable password and default
             val savedUser = userRepo.save(user.toEntity())
+            
             logger.info("User created successfully with ID: ${savedUser.id}")
-            return "User created successfully."
+            return savedUser.id.toString()
         } catch (e: Exception) {
             logger.error("Failed to save user to database: ${e.message}", e)
             throw RuntimeException("Failed to create user account. Please try again later.")
         }
     }
+
     @Transactional
     override fun authenticate(user: LoginRequest): LoginResponse {
         var authUser: UserEntity? = null
@@ -119,20 +131,47 @@ class UserServiceImpl(
                 throw BadCredentialsException("Invalid credentials.")
             }
 
-            logger.debug("User found: ${authUser.email}, role: ${authUser.role}, status: ${authUser.status}")
+            // Safe to use authUser as non-null after null check
+            var userEntity = authUser
 
-            // Check if user is active
-            if (authUser.status != StatusEnum.ACTIVE) {
-                logger.warn("User account is not active. Status: ${authUser.status}")
+            logger.debug("User found: ${userEntity.email}, role: ${userEntity.role}, status: ${userEntity.status}")
+
+            // Check if user is active or pending profile completion
+            if (userEntity.status != StatusEnum.ACTIVE && userEntity.status != StatusEnum.PENDING_PROFILE) {
+                logger.warn("User account is not active. Status: ${userEntity.status}")
                 throw BadCredentialsException("Account is inactive. Please contact administrator.")
             }
 
-            // Verify password
-            val isPasswordMatch = try {
-                user.password.verifyPassword(authUser.password)
+            // Verify password with automatic migration for plain text passwords
+            var isPasswordMatch = try {
+                user.password.verifyPassword(userEntity.password)
             } catch (hashException: Exception) {
                 logger.error("Password verification error: ${hashException.message}", hashException)
                 throw RuntimeException("Authentication system error. Please try again later.")
+            }
+
+            // If password verification failed, check if it's a plain text password that needs migration
+            if (!isPasswordMatch && passwordMigration.needsMigration(userEntity.password)) {
+                logger.info("Detected plain text password for user: ${user.email}. Attempting migration...")
+
+                try {
+                    // Verify against plain text password
+                    if (user.password == userEntity.password) {
+                        logger.info("Plain text password verified. Migrating to hashed password for user: ${user.email}")
+
+                        // Hash the password and update the user
+                        userEntity.password = user.password.hashPassword()
+                        userRepo.save(userEntity)
+
+                        logger.info("✅ Password successfully migrated for user: ${user.email}")
+                        isPasswordMatch = true
+                    } else {
+                        logger.warn("Plain text password verification also failed for user: ${user.email}")
+                    }
+                } catch (migrationException: Exception) {
+                    logger.error("Password migration failed for user: ${user.email}: ${migrationException.message}", migrationException)
+                    // Continue with original verification failure
+                }
             }
 
             if (!isPasswordMatch) {
@@ -142,35 +181,102 @@ class UserServiceImpl(
 
             logger.debug("Password verified successfully")
 
+            // Check if user ID is null (should not happen for persisted entities)
+            if (userEntity.id == null) {
+                logger.error("❌ CRITICAL: User entity has null ID - this should not happen for persisted entities. Email: ${userEntity.email}, Role: ${userEntity.role}, Status: ${userEntity.status}")
+                throw RuntimeException("User account data is corrupted. Please contact administrator.")
+            }
+
+            logger.debug("✅ User ID is valid: ${userEntity.id}")
+
             // Generate tokens
             val accessToken = try {
-                jwtUtils.generateAccessToken(authUser.id.toString(), authUser.role.name)
+                jwtUtils.generateAccessToken(userEntity.id.toString(), userEntity.role.name)
             } catch (jwtException: Exception) {
                 logger.error("JWT access token generation error: ${jwtException.message}", jwtException)
                 throw RuntimeException("Token generation failed. Please try again later.")
             }
 
             val refreshToken = try {
-                jwtUtils.generateRefreshToken(authUser.id.toString(), authUser.role.name)
+                jwtUtils.generateRefreshToken(userEntity.id.toString(), userEntity.role.name)
             } catch (jwtException: Exception) {
                 logger.error("JWT refresh token generation error: ${jwtException.message}", jwtException)
                 throw RuntimeException("Token generation failed. Please try again later.")
             }
 
-            val authToken = TokenRequest(
-                id = authUser.id!!,
-                hashedAccessToken = accessToken,
-                hashedRefreshToken = refreshToken,
-                role = authUser.role.name
+            val tokenResponse = com.kapston.CTU_DB_API.domain.dto.response.TokenResponse(
+                accessToken = accessToken,
+                refreshToken = refreshToken,
+                role = userEntity.role.name
             )
 
-            logger.info("Authentication successful for user: ${authUser.email} (${authUser.role})")
+            logger.info("Authentication successful for user: ${userEntity.email} (${userEntity.role})")
+
+            // Ensure userEntity is not null
+            val user = userEntity ?: throw RuntimeException("User not found")
+
+            // Create profile on first login for students
+            if (user.role == Role.STUDENT && user.profile == null) {
+                logger.info("Creating profile for student ${user.email} on first login")
+
+                // Check if we have enough data to create a profile
+                if (user.firstName != null && user.lastName != null && user.gender != null &&
+                    user.birthDate != null && user.contactNumber != null && user.address != null) {
+
+                    // Get enrollment to determine grade level
+                    val enrollment = user.enrollments.firstOrNull()
+                    val gradeLevel = enrollment?.section?.gradeLevel
+
+                    val profile = ProfileEntity(
+                        userEntity = user,
+                        firstName = user.firstName!!,
+                        lastName = user.lastName!!,
+                        middleName = user.middleName ?: "",
+                        gender = user.gender!!,
+                        birthDate = user.birthDate!!,
+                        contactNumber = user.contactNumber!!,
+                        address = user.address!!,
+                        parentName = user.parentName,
+                        parentContact = user.parentContact,
+                        gradeLevel = gradeLevel
+                    )
+
+                    try {
+                        val savedProfileId = profileService.saveOrUpdate(profile)
+                        logger.info("✅ Profile created for student on first login: $savedProfileId")
+
+                        // Update user status to ACTIVE after profile creation
+                        if (user.status == StatusEnum.PENDING_PROFILE) {
+                            user.status = StatusEnum.ACTIVE
+                            userRepo.save(user)
+                            logger.info("✅ User status updated to ACTIVE after profile creation")
+                        }
+
+                        // Profile is already set on the user entity after saving
+                        userEntity = user
+                    } catch (profileException: Exception) {
+                        logger.error("❌ Failed to create profile for student ${user.email}: ${profileException.message}", profileException)
+                        // Continue with login even if profile creation fails
+                    }
+                } else {
+                    logger.warn("⚠️ Insufficient profile data for student ${user.email}. Profile creation skipped.")
+                }
+            }
+
+            // Use updated user if refreshed
+            val finalUser = userEntity ?: user
+
+            // Debug logging
+            logger.debug(
+                "User role: ${finalUser.role?.name ?: "UNKNOWN"}, profileComplete: ${finalUser.profile != null}"
+            )
 
             return LoginResponse(
-                userResponse = authUser.toResponse(),
-                authorization = authToken,
-                profileComplete = authUser.profile != null
+                userResponse = finalUser.toResponse(sectionService),
+                authorization = tokenResponse,
+                profileComplete = finalUser.profile != null
             )
+
         } catch (e: BadCredentialsException) {
             // Re-throw BadCredentialsException to be handled as 400 Bad Request
             logger.warn("Bad credentials provided for email: ${user.email}")
@@ -187,6 +293,10 @@ class UserServiceImpl(
     override fun getUserEntity(id: UUID): UserEntity {
         return userRepo.findById(id)
             .orElseThrow { UserNotFoundException("No user found.") }
+    }
+
+    override fun getUserEntityByEmail(email: String): UserEntity? {
+        return userRepo.findByEmail(email)
     }
 
     override fun updateStatus(id: UUID): String {
@@ -213,9 +323,16 @@ class UserServiceImpl(
         val user = getUserEntity(id)
 
         val updatedUser = user.apply {
-            password = newPassword
+            password = newPassword.hashPassword()
         }
         userRepo.save(updatedUser)
+
+        // If user status is PENDING_PROFILE, update to ACTIVE after password reset
+        if (updatedUser.status == StatusEnum.PENDING_PROFILE) {
+            updatedUser.status = StatusEnum.ACTIVE
+            userRepo.save(updatedUser)
+        }
+
         return "Password has been changed."
     }
 
@@ -279,17 +396,17 @@ class UserServiceImpl(
 
         // Check if the user's profile is referenced as an adviser in any sections
         val profile = user.profile
-        if (profile != null) {
-            logger.debug("Checking if profile ${profile.id} is referenced as adviser in sections")
+        profile?.id?.let { profileId ->
+            logger.debug("Checking if profile $profileId is referenced as adviser in sections")
             // Check if this profile is assigned as adviser to any sections
-            val countQuery = entityManager.createQuery("SELECT COUNT(s) FROM SectionEntity s WHERE s.adviser.id = :profileId")
-            countQuery.setParameter("profileId", profile.id)
+            val countQuery = entityManager.createQuery("SELECT COUNT(s) FROM SectionEntity s WHERE s.adviserId = :profileId")
+            countQuery.setParameter("profileId", profileId)
             val count = (countQuery.singleResult as? Number)?.toLong() ?: 0L
             if (count > 0) {
                 logger.warn("User is assigned as adviser to $count section(s). Clearing adviser assignments before deletion.")
                 // Clear adviser assignments from sections
-                val updateQuery = entityManager.createQuery("UPDATE SectionEntity s SET s.adviser = NULL WHERE s.adviser.id = :profileId")
-                updateQuery.setParameter("profileId", profile.id)
+                val updateQuery = entityManager.createQuery("UPDATE SectionEntity s SET s.adviserId = NULL, s.adviserName = NULL WHERE s.adviserId = :profileId")
+                updateQuery.setParameter("profileId", profileId)
                 val updatedSections = updateQuery.executeUpdate()
                 logger.info("Cleared adviser assignment from $updatedSections section(s)")
             }
@@ -366,7 +483,7 @@ class UserServiceImpl(
             If you did not request this, please ignore this email.
 
             Best regards,
-            CTU System Admin
+            ADSM System Admin
             """.trimIndent(),
             false
         )
@@ -420,13 +537,13 @@ class UserServiceImpl(
         page: Int,
         size: Int
     ): Pair<List<UserEntity>, Long> {
-        println("🔍 Searching users with enrollments - email: $email, role: $role, isAdviser: $isAdviser")
+        logger.info("🔍 Searching users with enrollments - email: $email, role: $role, isAdviser: $isAdviser, page: $page, size: $size")
 
         // Convert role string to enum (safe conversion)
         val roleEnum = try {
             role?.takeIf { it.isNotBlank() }?.let { com.kapston.CTU_DB_API.domain.Enums.Role.valueOf(it.uppercase()) }
         } catch (e: IllegalArgumentException) {
-            println("⚠️ Invalid role value: $role. Ignoring role filter.")
+            logger.warn("⚠️ Invalid role value: $role. Ignoring role filter.")
             null
         }
 
@@ -438,27 +555,30 @@ class UserServiceImpl(
             else -> userRepo.findAllWithEnrollments()
         }
 
+        logger.info("📊 Found ${users.size} users with enrollments matching criteria before adviser filter")
+
         // Apply isAdviser filter if specified
         if (isAdviser != null) {
             users = users.filter { user ->
                 val profile = user.profile
-                if (profile != null) {
-                    // Check if teacher is adviser by checking if they have sections assigned
+                if (profile?.id != null) {
                     val isTeacherAdviser = sectionRepository.findByAdviserId(profile.id!!).isNotEmpty()
                     isTeacherAdviser == isAdviser
                 } else {
-                    // If no profile, they can't be an adviser
                     !isAdviser
                 }
             }
+            logger.info("📊 After applying adviser filter, ${users.size} users remain")
         }
-
-        println("📊 Found ${users.size} users with enrollments matching criteria")
 
         // Manual pagination
         val fromIndex = (page * size).coerceAtMost(users.size)
         val toIndex = (fromIndex + size).coerceAtMost(users.size)
+
+        logger.info("📊 Pagination indices: from $fromIndex to $toIndex out of ${users.size} total users")
         val paginatedList = users.subList(fromIndex, toIndex)
+
+        logger.info("📊 Paginated list size: ${paginatedList.size}")
 
         return Pair(paginatedList, users.size.toLong())
     }
@@ -467,29 +587,37 @@ class UserServiceImpl(
         id: UUID,
         email: String?,
         gradeLevel: String?,
-        sectionName: String?
+        sectionName: String?,
+        status: StatusEnum?
     ): UserEntity {
-        val user = getUserEntity(id)
+        val targetUser: UserEntity = getUserEntity(id)
 
         // ✅ Update email if provided
-        if (!email.isNullOrBlank() && email != user.email) {
+        if (!email.isNullOrBlank() && email != targetUser?.email) {
             val emailExists = userRepo.existsByEmail(email)
             if (emailExists) throw UserAlreadyExistsException("Email '$email' is already in use.")
-            user.email = email
+            targetUser.email = email
+        }
+
+        // ✅ Update status if provided
+        if (status != null) {
+            targetUser.status = status
         }
 
         // ✅ Update student-specific data
-        if (user.role == Role.STUDENT) {
-            val profile = user.profile
+        if (targetUser?.role == Role.STUDENT) {
+            val profile = targetUser.profile
 
             // Ensure user has a profile
             if (profile == null) {
-                throw RuntimeException("Student ${user.email} has no profile. Cannot update.")
+                throw RuntimeException("Student ${targetUser.email} has no profile. Cannot update.")
             }
+
+            val nonNullProfile = profile
 
             // Update grade level if provided
             if (!gradeLevel.isNullOrBlank()) {
-                profile.gradeLevel = gradeLevel
+                nonNullProfile.gradeLevel = gradeLevel
             }
 
             // Update section if provided
@@ -497,25 +625,25 @@ class UserServiceImpl(
                 val sectionEntity = sectionRepository.findByName(sectionName)
                     ?: throw RuntimeException("Section '$sectionName' not found.")
 
-                val enrollment = user.enrollments.firstOrNull()
+                val enrollment = targetUser.enrollments.firstOrNull()
                 if (enrollment != null) {
                     enrollment.section = sectionEntity
                     entityManager.merge(enrollment)
                     // Update gradeLevel from section if not explicitly provided
                     if (gradeLevel.isNullOrBlank()) {
-                        profile.gradeLevel = sectionEntity.gradeLevel
+                        nonNullProfile.gradeLevel = sectionEntity.gradeLevel
                     }
                 } else {
-                    logger.warn("No enrollment found for student: ${user.email}")
+                    logger.warn("No enrollment found for student: ${targetUser.email}")
                 }
             }
 
             // Persist profile changes
-            profileService.saveOrUpdate(profile)
+            profileService.saveOrUpdate(nonNullProfile)
         }
 
         // Save the user entity
-        val savedUser = userRepo.save(user)
+        val savedUser = userRepo.save(targetUser)
         logger.info("User updated successfully: ${savedUser.id}")
 
         // Return UserEntity
