@@ -826,4 +826,17 @@ class ScheduleServiceImplementation(
             }
         return conflicts
     }
+
+    @Transactional(readOnly = true)
+    override fun getSchedulesByTeacher(teacherId: UUID): List<ScheduleResponse> {
+        return getTeacherSchedules(teacherId)
+    }
+
+    @Transactional(readOnly = true)
+    override fun getSchedulesByAdviser(adviserId: UUID): List<ScheduleResponse> {
+        val adviserSections = sectionRepository.findByAdviserId(adviserId)
+        val sectionIds = adviserSections.mapNotNull { it.id }
+        return sectionIds.flatMap { scheduleRepository.findSchedulesBySectionId(it) }
+            .map { ScheduleResponse.fromEntity(it) }
+    }
 }

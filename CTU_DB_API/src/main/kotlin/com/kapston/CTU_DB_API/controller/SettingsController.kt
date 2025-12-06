@@ -108,11 +108,16 @@ class SettingsController(private val settingsService: SettingsService, private v
         }
     }
 
-    @PostMapping("/school-year/quarter")
+    @PostMapping("/school-year/{schoolYearId}/quarter")
     @PreAuthorize("hasRole('ADMIN')")
-    fun createQuarter(@Valid @RequestBody quarter: SchoolYearQuarter): ResponseEntity<Map<String, Any>> {
-        logger.info("Creating quarter: ${quarter.quarter} for school year: ${quarter.schoolYear?.id ?: "unknown"}")
+    fun createQuarter(@PathVariable schoolYearId: Long, @Valid @RequestBody quarter: SchoolYearQuarter): ResponseEntity<Map<String, Any>> {
+        logger.info("Creating quarter: ${quarter.quarter} for school year: $schoolYearId")
         return try {
+            // Fetch the school year and set it on the quarter
+            val schoolYear = settingsService.getAllSchoolYears().find { it.id == schoolYearId }
+                ?: throw QuarterNotFoundException("School year with id $schoolYearId not found")
+            quarter.schoolYear = schoolYear
+
             val created = settingsService.createQuarter(quarter)
             logger.info("Quarter created successfully: ${created.id}")
             ResponseEntity.ok(mapOf<String, Any>(

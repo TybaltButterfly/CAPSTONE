@@ -138,77 +138,13 @@ class DashboardService {
    */
   async getStudentsPerSectionData(role?: Role, profile?: ProfileResponse): Promise<StudentsPerSectionData[]> {
     try {
-      let sections: Section[] = [];
-
-      // Fetch sections based on role for efficiency
-      if (role === Role.TEACHER && profile) {
-        // For teachers, get sections they teach in via schedules
-        const schedules = await schedulesService.getTeacherSchedules();
-        const sectionIds = new Set(schedules.map(s => s.section.id));
-        sections = await sectionsService.getAllSections().then(allSections =>
-          allSections.filter(section => sectionIds.has(section.id))
-        );
-
-      } else if (role === Role.ADVISER && profile) {
-        // For advisers, show only their advisory sections
-        try {
-          const adviserSectionResponse = await apiClient.get<SectionResponse>("/api/adviser/section-info");
-          const adviserSection = adviserSectionResponse.data;
-          sections = await sectionsService.getAllSections().then(allSections =>
-            allSections.filter(section => section.id === adviserSection.id)
-          );
-        } catch (error) {
-          // If adviser section info is not available, show no sections
-          sections = [];
-        }
-
-      } else if (role === Role.STUDENT && profile) {
-        // For students, show sections based on their grade level
-        sections = await sectionsService.getAllSections().then(allSections =>
-          allSections.filter(section => section.gradeLevel === profile.gradeLevel)
-        );
-
-      } else {
-        // ADMIN sees all sections
-        sections = await sectionsService.getAllSections();
-      }
-
-      const colors = [
-        "url(#blueGradient)",
-        "url(#greenGradient)",
-        "url(#purpleGradient)",
-        "url(#orangeGradient)",
-        "url(#redGradient)",
-      ];
-
-      // Get actual student counts for each section (limit to first 5 for chart)
-      const sectionStudentCounts = await Promise.all(
-        sections.slice(0, 5).map(async (section, index) => {
-          try {
-            const studentsResponse = await studentsService.getAllStudents({
-              section: section.name,
-              grade: section.gradeLevel,
-              size: 1000 // Get all students in this section
-            });
-            return {
-              name: section.name,
-              value: studentsResponse.totalElements,
-              fill: colors[index % colors.length],
-            };
-          } catch (error) {
-            console.warn(`Failed to get student count for section ${section.name}:`, error);
-            return {
-              name: section.name,
-              value: 0, // Fallback to 0 if API fails
-              fill: colors[index % colors.length],
-            };
-          }
-        })
-      );
-
-      return sectionStudentCounts;
+      // Use the backend API directly instead of filtering on frontend
+      const response = await apiClient.get<StudentsPerSectionData[]>("/api/dashboard/students-per-section");
+      return response.data;
     } catch (error) {
-      throw new Error("Failed to get students per section data");
+      console.error("Failed to get students per section data from backend:", error);
+      // Return empty array as fallback
+      return [];
     }
   }
 

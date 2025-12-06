@@ -21,4 +21,5 @@ interface SectionService {
     ): Page<SectionResponse>
     fun getDependencies(id: UUID): SectionDependencyResponse
     fun isTeacherAdviser(profileId: UUID): Boolean
+    fun getSectionsByAdviser(adviserId: UUID): List<SectionResponse>
 }

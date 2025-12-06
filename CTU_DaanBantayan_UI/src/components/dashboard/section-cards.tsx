@@ -15,12 +15,14 @@ import {
 } from "@/components/ui/card";
 import { MotionCardDash } from "../utils/motion-wrapper";
 import { CardSkeleton } from "@/components/utils";
+import { DashboardStats } from "@/types/api";
 
 interface SectionCardsProps {
   isLoading?: boolean;
+  stats?: DashboardStats;
 }
 
-export function SectionCards({ isLoading = false }: SectionCardsProps) {
+export function SectionCards({ isLoading = false, stats }: SectionCardsProps) {
   if (isLoading) {
     return (
       <div className="grid grid-cols-1 gap-4 px-4 lg:px-6 @xl/main:grid-cols-2 @5xl/main:grid-cols-4">
@@ -41,7 +43,7 @@ export function SectionCards({ isLoading = false }: SectionCardsProps) {
               <span>Total Students</span>
             </CardDescription>
             <CardTitle className="text-lg font-semibold tabular-nums text-blue-700">
-              66
+              {stats?.totalStudents || 0}
             </CardTitle>
             <CardAction />
           </CardHeader>
@@ -56,7 +58,7 @@ export function SectionCards({ isLoading = false }: SectionCardsProps) {
               <span>Total Teachers</span>
             </CardDescription>
             <CardTitle className="text-lg font-semibold tabular-nums text-green-700">
-              64
+              {stats?.totalTeachers || 0}
             </CardTitle>
             <CardAction />
           </CardHeader>
@@ -71,7 +73,7 @@ export function SectionCards({ isLoading = false }: SectionCardsProps) {
               <span>Total Sections</span>
             </CardDescription>
             <CardTitle className="text-lg font-semibold tabular-nums text-purple-700">
-              16
+              {stats?.totalSections || 0}
             </CardTitle>
             <CardAction />
           </CardHeader>
@@ -86,7 +88,7 @@ export function SectionCards({ isLoading = false }: SectionCardsProps) {
               <span>Total Subjects Offered</span>
             </CardDescription>
             <CardTitle className="text-lg font-semibold tabular-nums text-orange-700">
-              11
+              {stats?.totalSubjects || 0}
             </CardTitle>
             <CardAction />
           </CardHeader>
@@ -101,7 +103,7 @@ export function SectionCards({ isLoading = false }: SectionCardsProps) {
               <span>Pending Teacher Load Assignments</span>
             </CardDescription>
             <CardTitle className="text-lg font-semibold tabular-nums text-red-700">
-              12
+              {stats?.pendingLoads || 0}
             </CardTitle>
             <CardAction />
           </CardHeader>

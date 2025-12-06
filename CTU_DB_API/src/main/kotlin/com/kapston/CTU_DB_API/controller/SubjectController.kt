@@ -1,5 +1,6 @@
 package com.kapston.CTU_DB_API.controller
 
+import com.kapston.CTU_DB_API.CustomException.SubjectAlreadyExists
 import com.kapston.CTU_DB_API.domain.dto.request.SubjectRequest
 import com.kapston.CTU_DB_API.domain.dto.request.UpdateSubjectRequest
 import com.kapston.CTU_DB_API.domain.dto.response.SubjectResponse

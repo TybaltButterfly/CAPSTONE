@@ -17,13 +17,8 @@ export interface NotificationPreferences {
   };
 }
 
-export interface TeachingPreferences {
+export interface Appearance {
   defaultGradingView: 'table' | 'card' | 'compact';
-  attendanceOptions: {
-    autoFillPresent: boolean;
-    showAbsentsFirst: boolean;
-    requireExcuseNotes: boolean;
-  };
   displayOptions: {
     showArchivedSubjects: boolean;
     showUnpublishedSections: boolean;
@@ -31,18 +26,7 @@ export interface TeachingPreferences {
   };
 }
 
-export interface AdvisorySettings {
-  advisorySection: string; // Read-only, e.g., "Grade 8 – St. Paul"
-  advisoryTools: {
-    notifyOnPackageSubmission: boolean;
-    alertOnAttendanceIssues: boolean;
-    weeklyParentSummary: boolean;
-  };
-  communicationFooter: string;
-}
-
 export interface TeacherAdviserSettings {
   notificationPreferences: NotificationPreferences;
-  teachingPreferences: TeachingPreferences;
-  advisorySettings?: AdvisorySettings; // Only for advisers
+  appearance: Appearance;
 }

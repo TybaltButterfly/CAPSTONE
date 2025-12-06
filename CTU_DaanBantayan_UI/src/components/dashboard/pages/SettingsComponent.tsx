@@ -19,8 +19,7 @@ import { useAuth } from "@/contexts/auth.context";
 import { Role } from "@/types/auth";
 import {
   NotificationPreferences,
-  TeachingPreferences,
-  AdvisorySettings,
+  Appearance,
   TeacherAdviserSettings
 } from "@/types/teacher-settings";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -71,39 +70,20 @@ export function SettingsComponent() {
         attendanceIssues: true,
         gradeSubmissionReminder: true,
       },
-      advisoryAlerts: profile?.isAdviser ? {
-        newQuarterPackages: true,
-        parentCommunication: true,
-        weeklyAdvisorySummary: true,
-      } : undefined,
       channels: {
         inApp: true,
         email: true,
         sms: false,
       },
     },
-    teachingPreferences: {
+    appearance: {
       defaultGradingView: 'table',
-      attendanceOptions: {
-        autoFillPresent: false,
-        showAbsentsFirst: false,
-        requireExcuseNotes: true,
-      },
       displayOptions: {
         showArchivedSubjects: false,
         showUnpublishedSections: false,
         groupClassesByTime: true,
       },
     },
-    advisorySettings: profile?.isAdviser ? {
-      advisorySection: "Grade 8 St. Paul", // This would come from API
-      advisoryTools: {
-        notifyOnPackageSubmission: true,
-        alertOnAttendanceIssues: true,
-        weeklyParentSummary: true,
-      },
-      communicationFooter: "Best regards,\nAdviser Name",
-    } : undefined,
   });
 
   const [hasChanges, setHasChanges] = useState(false);
@@ -139,31 +119,7 @@ export function SettingsComponent() {
     loadTeacherSettings();
   }, [user?.role]);
 
-  // Update advisory settings when profile loads
-  useEffect(() => {
-    if (profile?.isAdviser && !teacherSettings.advisorySettings) {
-      setTeacherSettings(prev => ({
-        ...prev,
-        notificationPreferences: {
-          ...prev.notificationPreferences,
-          advisoryAlerts: {
-            newQuarterPackages: true,
-            parentCommunication: true,
-            weeklyAdvisorySummary: true,
-          },
-        },
-        advisorySettings: {
-          advisorySection: "Grade 8 St. Paul", // This would come from API
-          advisoryTools: {
-            notifyOnPackageSubmission: true,
-            alertOnAttendanceIssues: true,
-            weeklyParentSummary: true,
-          },
-          communicationFooter: "Best regards,\nAdviser Name",
-        },
-      }));
-    }
-  }, [profile?.isAdviser, teacherSettings.advisorySettings]);
+
 
   const handleSaveSettings = async () => {
     try {
@@ -186,32 +142,18 @@ export function SettingsComponent() {
     setHasChanges(true);
   };
 
-  const updateTeachingPreferences = (updates: Partial<TeachingPreferences>) => {
+  const updateAppearance = (updates: Partial<Appearance>) => {
     setTeacherSettings(prev => ({
       ...prev,
-      teachingPreferences: {
-        ...prev.teachingPreferences,
+      appearance: {
+        ...prev.appearance,
         ...updates,
       }
     }));
     setHasChanges(true);
   };
 
-  const updateAdvisorySettings = (updates: Partial<AdvisorySettings>) => {
-    setTeacherSettings(prev => {
-      if (!prev.advisorySettings) return prev;
 
-      return {
-        ...prev,
-        advisorySettings: {
-          ...prev.advisorySettings,
-          ...updates
-        }
-      };
-    });
-
-    setHasChanges(true);
-  };
 
   if (loading) {
     return (
@@ -272,20 +214,20 @@ export function SettingsComponent() {
                 <TabsContent value="backup">
                   <DataBackupSetup />
                 </TabsContent>
-                <TabsContent value="appearance">
-                  <Card>
-                    <CardHeader>
-                      <CardTitle>Appearance</CardTitle>
-                      <CardDescription>Customize the look and feel of the application.</CardDescription>
-                    </CardHeader>
-                    <CardContent className="space-y-6">
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <Label className="text-base font-medium">Theme</Label>
-                          <p className="text-sm text-muted-foreground">
-                            Choose your preferred theme for the application
-                          </p>
-                        </div>
+              <TabsContent value="appearance">
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Appearance</CardTitle>
+                    <CardDescription>Customize the look and feel of the application.</CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-6">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <Label className="text-base font-medium">Theme</Label>
+                        <p className="text-sm text-muted-foreground">
+                          Choose your preferred theme for the application
+                        </p>
+                      </div>
                       <Button
                         variant="outline"
                         size="sm"
@@ -305,9 +247,9 @@ export function SettingsComponent() {
                         )}
                       </Button>
                     </div>
-                    </CardContent>
-                  </Card>
-                </TabsContent>
+                  </CardContent>
+                </Card>
+              </TabsContent>
               </Tabs>
             </div>
           </div>
@@ -367,12 +309,7 @@ export function SettingsComponent() {
                     Teaching Preferences
                   </TabsTrigger>
                 )}
-                {profile?.isAdviser && (
-                  <TabsTrigger value="advisory">
-                    <Users className="w-4 h-4 mr-2" />
-                    Advisory Settings
-                  </TabsTrigger>
-                )}
+
                 <TabsTrigger value="appearance">
                   <Sun className="w-4 h-4 mr-2" />
                   Appearance
@@ -441,58 +378,7 @@ export function SettingsComponent() {
                       </div>
                     </div>
 
-                    {profile?.isAdviser && teacherSettings.notificationPreferences.advisoryAlerts && (
-                      <div>
-                        <h4 className="text-sm font-medium mb-3">Advisory Alerts</h4>
-                        <div className="space-y-3">
-                          <div className="flex items-center justify-between">
-                            <Label htmlFor="quarter-packages">New Quarter Packages</Label>
-                            <Switch
-                              id="quarter-packages"
-                              checked={teacherSettings.notificationPreferences.advisoryAlerts.newQuarterPackages}
-                              onCheckedChange={(checked) =>
-                                updateNotificationPreferences({
-                                  advisoryAlerts: {
-                                    ...teacherSettings.notificationPreferences.advisoryAlerts!,
-                                    newQuarterPackages: checked
-                                  }
-                                })
-                              }
-                            />
-                          </div>
-                          <div className="flex items-center justify-between">
-                            <Label htmlFor="parent-communication">Parent Communication</Label>
-                            <Switch
-                              id="parent-communication"
-                              checked={teacherSettings.notificationPreferences.advisoryAlerts.parentCommunication}
-                              onCheckedChange={(checked) =>
-                                updateNotificationPreferences({
-                                  advisoryAlerts: {
-                                    ...teacherSettings.notificationPreferences.advisoryAlerts!,
-                                    parentCommunication: checked
-                                  }
-                                })
-                              }
-                            />
-                          </div>
-                          <div className="flex items-center justify-between">
-                            <Label htmlFor="weekly-summary">Weekly Advisory Summary</Label>
-                            <Switch
-                              id="weekly-summary"
-                              checked={teacherSettings.notificationPreferences.advisoryAlerts.weeklyAdvisorySummary}
-                              onCheckedChange={(checked) =>
-                                updateNotificationPreferences({
-                                  advisoryAlerts: {
-                                    ...teacherSettings.notificationPreferences.advisoryAlerts!,
-                                    weeklyAdvisorySummary: checked
-                                  }
-                                })
-                              }
-                            />
-                          </div>
-                        </div>
-                      </div>
-                    )}
+
 
 
                   </CardContent>
@@ -509,9 +395,9 @@ export function SettingsComponent() {
                     <div>
                       <Label htmlFor="grading-view">Default Grading View</Label>
                       <Select
-                        value={teacherSettings.teachingPreferences.defaultGradingView}
+                        value={teacherSettings.appearance.defaultGradingView}
                         onValueChange={(value: 'table' | 'card' | 'compact') =>
-                          updateTeachingPreferences({ defaultGradingView: value })
+                          updateAppearance({ defaultGradingView: value })
                         }
                       >
                         <SelectTrigger className="mt-2">
@@ -528,89 +414,7 @@ export function SettingsComponent() {
                 </Card>
               </TabsContent>
 
-              {profile?.isAdviser && teacherSettings.advisorySettings && (
-                <TabsContent value="advisory">
-                  <Card>
-                    <CardHeader>
-                      <CardTitle>Advisory Settings</CardTitle>
-                      <CardDescription>Manage your advisory class settings and communication preferences.</CardDescription>
-                    </CardHeader>
-                    <CardContent className="space-y-6">
-                      <div>
-                        <Label htmlFor="advisory-section">Advisory Section</Label>
-                        <div className="mt-2 p-3 bg-muted rounded-md text-sm">
-                          {teacherSettings.advisorySettings!.advisorySection}
-                        </div>
-                        <p className="text-xs text-muted-foreground mt-1">This is automatically assigned based on your advisory role.</p>
-                      </div>
 
-                      <div>
-                        <h4 className="text-sm font-medium mb-3">Advisory Tools</h4>
-                        <div className="space-y-3">
-                          <div className="flex items-center justify-between">
-                            <Label htmlFor="notify-package-submission">Notify on Package Submission</Label>
-                            <Switch
-                              id="notify-package-submission"
-                              checked={teacherSettings.advisorySettings!.advisoryTools.notifyOnPackageSubmission}
-                              onCheckedChange={(checked) =>
-                                updateAdvisorySettings({
-                                  advisoryTools: {
-                                    ...teacherSettings.advisorySettings!.advisoryTools,
-                                    notifyOnPackageSubmission: checked
-                                  }
-                                })
-                              }
-                            />
-                          </div>
-                          <div className="flex items-center justify-between">
-                            <Label htmlFor="alert-attendance-issues">Alert on Attendance Issues</Label>
-                            <Switch
-                              id="alert-attendance-issues"
-                              checked={teacherSettings.advisorySettings!.advisoryTools.alertOnAttendanceIssues}
-                              onCheckedChange={(checked) =>
-                                updateAdvisorySettings({
-                                  advisoryTools: {
-                                    ...teacherSettings.advisorySettings!.advisoryTools,
-                                    alertOnAttendanceIssues: checked
-                                  }
-                                })
-                              }
-                            />
-                          </div>
-                          <div className="flex items-center justify-between">
-                            <Label htmlFor="weekly-parent-summary">Weekly Parent Summary</Label>
-                            <Switch
-                              id="weekly-parent-summary"
-                              checked={teacherSettings.advisorySettings!.advisoryTools.weeklyParentSummary}
-                              onCheckedChange={(checked) =>
-                                updateAdvisorySettings({
-                                  advisoryTools: {
-                                    ...teacherSettings.advisorySettings!.advisoryTools,
-                                    weeklyParentSummary: checked
-                                  }
-                                })
-                              }
-                            />
-                          </div>
-                        </div>
-                      </div>
-
-                      <div>
-                        <Label htmlFor="communication-footer">Communication Footer</Label>
-                        <Textarea
-                          id="communication-footer"
-                          value={teacherSettings.advisorySettings!.communicationFooter}
-                          onChange={(e) => updateAdvisorySettings({ communicationFooter: e.target.value })}
-                          placeholder="Enter your communication footer..."
-                          className="mt-2"
-                          rows={3}
-                        />
-                        <p className="text-xs text-muted-foreground mt-1">This footer will be added to all parent communications.</p>
-                      </div>
-                    </CardContent>
-                  </Card>
-                </TabsContent>
-              )}
 
               <TabsContent value="appearance">
                 <Card>
@@ -662,7 +466,7 @@ export function SettingsComponent() {
                         <ul className="text-sm text-muted-foreground space-y-1">
                           <li>• Use the Notification Preferences tab to customize alerts</li>
                           <li>• Set your default grading view in the Teaching tab</li>
-                          <li>• Advisory settings are only available to class advisers</li>
+                          <li>• Customize your appearance settings in the Appearance tab</li>
                           <li>• Changes are saved automatically when you modify settings</li>
                         </ul>
                       </div>

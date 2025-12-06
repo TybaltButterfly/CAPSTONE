@@ -86,16 +86,18 @@ class SectionServiceImplementation(
             val profileAdviserFull = row[11]?.toString()
 
             // Timestamps - handle both LocalDateTime and Instant types
-            val createdAt = when (val timestamp = row[5]) {
-                is LocalDateTime -> timestamp
-                is java.time.Instant -> timestamp.atZone(java.time.ZoneId.systemDefault()).toLocalDateTime()
+            val createdAt: LocalDateTime = when (row[5]) {
+                is LocalDateTime -> row[5] as LocalDateTime
+                is java.time.Instant -> (row[5] as java.time.Instant).atZone(java.time.ZoneId.systemDefault()).toLocalDateTime()
+                null -> LocalDateTime.now()
                 else -> LocalDateTime.now()
-            }
-            val updatedAt = when (val timestamp = row[6]) {
-                is LocalDateTime -> timestamp
-                is java.time.Instant -> timestamp.atZone(java.time.ZoneId.systemDefault()).toLocalDateTime()
+            }!!
+            val updatedAt: LocalDateTime = when (row[6]) {
+                is LocalDateTime -> row[6] as LocalDateTime
+                is java.time.Instant -> (row[6] as java.time.Instant).atZone(java.time.ZoneId.systemDefault()).toLocalDateTime()
+                null -> LocalDateTime.now()
                 else -> LocalDateTime.now()
-            }
+            }!!
 
             // Use profile name if available, otherwise fallback to section adviser name
             val adviserName = when {
@@ -298,5 +300,23 @@ class SectionServiceImplementation(
 
     override fun isTeacherAdviser(profileId: UUID): Boolean {
         return sectionRepository.findByAdviserId(profileId).isNotEmpty()
+    }
+
+    override fun getSectionsByAdviser(adviserId: UUID): List<SectionResponse> {
+        // Fetch sections from the repository
+        val sections = sectionRepository.findByAdviserId(adviserId)
+
+        // Map SectionEntity objects to SectionResponse objects
+        return sections.map { section ->
+            SectionResponse(
+                id = section.id ?: throw IllegalArgumentException("Section ID cannot be null"),  // Handle null ID if needed
+                name = section.name,
+                gradeLevel = section.gradeLevel,
+                adviserId = section.adviserId,
+                adviserName = section.adviserName ?: "Unknown",  // Handle nullable adviserName
+                createdAt = section.createdAt ?: LocalDateTime.now(),  // Handle nullable createdAt
+                updatedAt = section.updatedAt ?: LocalDateTime.now()   // Handle nullable updatedAt
+            )
+        }
     }
 }

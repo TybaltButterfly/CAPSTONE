@@ -64,6 +64,7 @@ export interface ProfileResponse {
   parentContact?: string;
   gradeLevel?: string;
   isAdviser?: boolean;
+  profileImage?: string;
   user: UserResponse;
   createdAt: string;
   updatedAt: string;

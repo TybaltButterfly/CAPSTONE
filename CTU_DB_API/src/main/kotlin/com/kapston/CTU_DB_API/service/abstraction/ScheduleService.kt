@@ -31,4 +31,6 @@ interface ScheduleService {
     fun checkScheduleConflicts(sectionId: UUID, day: String, startTime: String, endTime: String, excludeScheduleId: UUID?): List<ScheduleConflictResponse>
     fun checkTeacherScheduleConflicts(teacherId: UUID, day: String, startTime: String, endTime: String, excludeScheduleId: UUID?): List<ScheduleConflictResponse>
     fun checkRoomScheduleConflicts(roomId: UUID, day: String, startTime: String, endTime: String, excludeScheduleId: UUID?): List<ScheduleConflictResponse>
+    fun getSchedulesByTeacher(teacherId: UUID): List<ScheduleResponse>
+    fun getSchedulesByAdviser(adviserId: UUID): List<ScheduleResponse>
 }

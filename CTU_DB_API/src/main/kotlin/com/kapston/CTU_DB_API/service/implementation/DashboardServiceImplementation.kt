@@ -13,6 +13,7 @@ import com.kapston.CTU_DB_API.service.abstraction.SettingsService
 import com.kapston.CTU_DB_API.service.abstraction.FeedbackService
 import com.kapston.CTU_DB_API.domain.Enums.Quarter
 import com.kapston.CTU_DB_API.domain.Enums.AttendanceStatus
+import org.springframework.security.core.Authentication
 import org.springframework.stereotype.Service
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -30,13 +31,60 @@ class DashboardServiceImplementation(
     private val feedbackService: FeedbackService
 ) : DashboardService {
 
-    override fun getTeacherLoadStatus(): List<TeacherLoadStatusResponse> {
-        val schedules = scheduleService.getAllSchedules()
-        val subjects = subjectService.search(null, null, 0, 1000) // Get all subjects
+    private fun getUserRole(auth: Authentication): String {
+        return auth.authorities.firstOrNull()?.authority?.removePrefix("ROLE_") ?: "STUDENT"
+    }
+
+    private fun getUserId(auth: Authentication): UUID? {
+        return try {
+            UUID.fromString(auth.name)
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    override fun getTeacherLoadStatus(auth: Authentication): List<TeacherLoadStatusResponse> {
+        val userRole = getUserRole(auth)
+        val userId = getUserId(auth)
+
+        val schedules = when (userRole) {
+            "ADMIN" -> scheduleService.getAllSchedules()
+            "TEACHER" -> {
+                if (userId != null) {
+                    scheduleService.getSchedulesByTeacher(userId)
+                } else {
+                    emptyList()
+                }
+            }
+            "ADVISER" -> {
+                if (userId != null) {
+                    scheduleService.getSchedulesByAdviser(userId)
+                } else {
+                    emptyList()
+                }
+            }
+            else -> emptyList()
+        }
+
+        val subjects = when (userRole) {
+            "ADMIN" -> subjectService.search(null, null, 0, 1000).content
+            "TEACHER", "ADVISER" -> {
+                if (userId != null) {
+                    val teacherSubjects = schedules.map { it.subject.id }.distinct()
+                    subjectService.search(null, null, 0, 1000).content.filter { teacherSubjects.contains(it.id) }
+                } else {
+                    emptyList()
+                }
+            }
+            else -> emptyList()
+        }
 
         val assignedSubjects = schedules.map { it.subject.id }.distinct().size
-        val totalSubjects = subjects.totalElements.toInt()
-        val pendingSubjects = totalSubjects - assignedSubjects
+        val totalSubjects = when (userRole) {
+            "ADMIN" -> subjectService.search(null, null, 0, 1000).totalElements.toInt()
+            else -> subjects.size
+        }
+        val pendingSubjects = (totalSubjects - assignedSubjects).coerceAtLeast(0)
 
         // Calculate assigned loads (number of schedules) and pending loads (subjects without schedules)
         val totalAssigned = schedules.size
@@ -52,33 +100,187 @@ class DashboardServiceImplementation(
         }
     }
 
-    override fun getDashboardStats(): DashboardStatsResponse {
-        val subjects = subjectService.search(null, null, 0, 1000) // Get all subjects
-        val sections = sectionService.search(null, null, null, 0, 1000) // Get all sections
-        val teachers = profileService.getAllTeachers()
-        val students = studentService.getAllStudentsWithEnrollmentStatus(0, 1000) // Get all students
-        val schedules = scheduleService.getAllSchedules()
+
+
+    override fun getDashboardStats(auth: Authentication): DashboardStatsResponse {
+        val userRole = getUserRole(auth)
+        val userId = getUserId(auth)
+
+        val subjects = when (userRole) {
+            "ADMIN" -> subjectService.search(null, null, 0, 1000).content
+            "TEACHER", "ADVISER" -> {
+                if (userId != null) {
+                    val schedules = if (userRole == "TEACHER") {
+                        scheduleService.getSchedulesByTeacher(userId)
+                    } else {
+                        scheduleService.getSchedulesByAdviser(userId)
+                    }
+                    val teacherSubjects = schedules.map { it.subject.id }.distinct()
+                    subjectService.search(null, null, 0, 1000).content.filter { teacherSubjects.contains(it.id) }
+                } else {
+                    emptyList()
+                }
+            }
+            else -> emptyList()
+        }
+
+        val sections = when (userRole) {
+            "ADMIN" -> sectionService.search(null, null, null, 0, 1000).content
+            "TEACHER" -> {
+                if (userId != null) {
+                    val teacherSchedules = scheduleService.getSchedulesByTeacher(userId)
+                    val teacherSections = teacherSchedules.map { it.section }.distinctBy { it.id }
+                    teacherSections
+                } else {
+                    emptyList()
+                }
+            }
+            "ADVISER" -> {
+                if (userId != null) {
+                    val adviserSections = sectionService.getSectionsByAdviser(userId)
+                    adviserSections
+                } else {
+                    emptyList()
+                }
+            }
+            else -> emptyList()
+        }
+
+        val teachers = when (userRole) {
+            "ADMIN" -> profileService.getAllTeachers()
+            "TEACHER", "ADVISER" -> {
+                if (userId != null) {
+                    val schedules = if (userRole == "TEACHER") {
+                        scheduleService.getSchedulesByTeacher(userId)
+                    } else {
+                        scheduleService.getSchedulesByAdviser(userId)
+                    }
+                    schedules.map { it.teacher }.distinctBy { it.id }
+                } else {
+                    emptyList()
+                }
+            }
+            else -> emptyList()
+        }
+
+        val students = when (userRole) {
+            "ADMIN" -> {
+                val (studentList, totalCount) = studentService.getAllStudentsWithEnrollmentStatus(0, 1000)
+                listOf(Pair(studentList, totalCount))
+            }
+            "TEACHER" -> {
+                if (userId != null) {
+                    val teacherSchedules = scheduleService.getSchedulesByTeacher(userId)
+                    val teacherSections = teacherSchedules.map { it.section }.distinctBy { it.id }
+                    val studentList = mutableListOf<Pair<List<StudentResponse>, Long>>()
+                    teacherSections.forEach { section ->
+                        try {
+                            val sectionStudents = studentService.getStudentsBySection(section.id, 0, 1000)
+                            studentList.add(sectionStudents)
+                        } catch (e: Exception) {
+                            // Skip sections with errors
+                        }
+                    }
+                    studentList
+                } else {
+                    emptyList<Pair<List<StudentResponse>, Long>>()
+                }
+            }
+            "ADVISER" -> {
+                if (userId != null) {
+                    val adviserSections = sectionService.getSectionsByAdviser(userId)
+                    val studentList = mutableListOf<Pair<List<StudentResponse>, Long>>()
+                    adviserSections.forEach { section ->
+                        try {
+                            val sectionStudents = studentService.getStudentsBySection(section.id, 0, 1000)
+                            studentList.add(sectionStudents)
+                        } catch (e: Exception) {
+                            // Skip sections with errors
+                        }
+                    }
+                    studentList
+                } else {
+                    emptyList<Pair<List<StudentResponse>, Long>>()
+                }
+            }
+            else -> emptyList<Pair<List<StudentResponse>, Long>>()
+        }
+
+        val schedules = when (userRole) {
+            "ADMIN" -> scheduleService.getAllSchedules()
+            "TEACHER" -> {
+                if (userId != null) {
+                    scheduleService.getSchedulesByTeacher(userId)
+                } else {
+                    emptyList()
+                }
+            }
+            "ADVISER" -> {
+                if (userId != null) {
+                    scheduleService.getSchedulesByAdviser(userId)
+                } else {
+                    emptyList()
+                }
+            }
+            else -> emptyList()
+        }
 
         val assignedSubjects = schedules.map { it.subject.id }.distinct().size
-        val totalSubjects = subjects.totalElements.toInt()
-        val pendingSubjects = totalSubjects - assignedSubjects
+        val totalSubjects = subjects.size
+        val pendingSubjects = (totalSubjects - assignedSubjects).coerceAtLeast(0)
 
         return DashboardStatsResponse(
-            totalSubjects = subjects.totalElements.toInt(),
-            totalSections = sections.totalElements.toInt(),
+            totalSubjects = totalSubjects,
+            totalSections = sections.size,
             totalTeachers = teachers.size,
-            totalStudents = students.second.toInt(),
+            totalStudents = students.sumOf { pair -> pair.second }.toInt(),
             assignedLoads = assignedSubjects,
             pendingLoads = pendingSubjects
         )
     }
 
-    override fun getSubjectsOverview(): List<SubjectOverviewResponse> {
-        val subjects = subjectService.search(null, null, 0, 1000) // Get all subjects
-        val sections = sectionService.search(null, null, null, 0, 1000) // Get all sections
-        val schedules = scheduleService.getAllSchedules()
+    override fun getSubjectsOverview(auth: Authentication): List<SubjectOverviewResponse> {
+        val userRole = getUserRole(auth)
+        val userId = getUserId(auth)
 
-        return subjects.content.map { subject ->
+        val subjects = when (userRole) {
+            "ADMIN" -> subjectService.search(null, null, 0, 1000).content
+            "TEACHER", "ADVISER" -> {
+                if (userId != null) {
+                    val schedules = if (userRole == "TEACHER") {
+                        scheduleService.getSchedulesByTeacher(userId)
+                    } else {
+                        scheduleService.getSchedulesByAdviser(userId)
+                    }
+                    val teacherSubjects = schedules.map { it.subject.id }.distinct()
+                    subjectService.search(null, null, 0, 1000).content.filter { teacherSubjects.contains(it.id) }
+                } else {
+                    emptyList()
+                }
+            }
+            else -> emptyList()
+        }
+
+        val schedules = when (userRole) {
+            "ADMIN" -> scheduleService.getAllSchedules()
+            "TEACHER" -> {
+                if (userId != null) {
+                    scheduleService.getSchedulesByTeacher(userId)
+                } else {
+                    emptyList()
+                }
+            }
+            "ADVISER" -> {
+                if (userId != null) {
+                    scheduleService.getSchedulesByAdviser(userId)
+                } else {
+                    emptyList()
+                }
+            }
+            else -> emptyList()
+        }
+
+        return subjects.map { subject ->
             val subjectSchedules = schedules.filter { it.subject.id == subject.id }
             val subjectSections = subjectSchedules.map { it.section }.distinctBy { it.id }
             val teachers = subjectSchedules.map { it.teacher }.distinctBy { it.id }
@@ -99,8 +301,28 @@ class DashboardServiceImplementation(
         }
     }
 
-    override fun getTeacherLoadsOverview(): List<TeacherLoadOverviewResponse> {
-        val schedules = scheduleService.getAllSchedules()
+    override fun getTeacherLoadsOverview(auth: Authentication): List<TeacherLoadOverviewResponse> {
+        val userRole = getUserRole(auth)
+        val userId = getUserId(auth)
+
+        val schedules = when (userRole) {
+            "ADMIN" -> scheduleService.getAllSchedules()
+            "TEACHER" -> {
+                if (userId != null) {
+                    scheduleService.getSchedulesByTeacher(userId)
+                } else {
+                    emptyList()
+                }
+            }
+            "ADVISER" -> {
+                if (userId != null) {
+                    scheduleService.getSchedulesByAdviser(userId)
+                } else {
+                    emptyList()
+                }
+            }
+            else -> emptyList()
+        }
 
         return schedules.map { schedule ->
             TeacherLoadOverviewResponse(
@@ -118,21 +340,64 @@ class DashboardServiceImplementation(
         }
     }
 
-    override fun getSectionsOverview(): List<SectionOverviewResponse> {
-        val sections = sectionService.search(null, null, null, 0, 1000) // Get all sections
+    override fun getSectionsOverview(auth: Authentication): List<SectionOverviewResponse> {
+        val userRole = getUserRole(auth)
+        val userId = getUserId(auth)
 
-        return sections.content.map { section ->
-            // Get actual student count for this section - using a placeholder for now
-            val studentsInSection = 0 // TODO: Implement when student service has section-based queries
+        val sections: List<SectionSummary> = when (userRole) {
+            "ADMIN" -> sectionService.search(null, null, null, 0, 1000).content.map {
+                SectionSummary(
+                    id = it.id,
+                    name = it.name,
+                    gradeLevel = it.gradeLevel,
+                    adviser = AdviserSummary.fromIdAndName(it.adviserId, it.adviserName)
+                )
+            }
+            "TEACHER" -> {
+                if (userId != null) {
+                    val teacherSchedules = scheduleService.getSchedulesByTeacher(userId)
+                    teacherSchedules.map { it.section }.distinctBy { it.id }
+                } else {
+                    emptyList()
+                }
+            }
+            "ADVISER" -> {
+                if (userId != null) {
+                    sectionService.getSectionsByAdviser(userId).map {
+                        SectionSummary(
+                            id = it.id,
+                            name = it.name,
+                            gradeLevel = it.gradeLevel,
+                            adviser = AdviserSummary.fromIdAndName(it.adviserId, it.adviserName)
+                        )
+                    }
+                } else {
+                    emptyList()
+                }
+            }
+            else -> emptyList()
+        }
+
+        val sectionList = sections
+
+        return sectionList.map { section ->
+            // Get actual student count for this section
+            val studentsInSection = try {
+                val (students, _) = studentService.getStudentsBySection(section.id, 0, 1000)
+                students.size
+            } catch (e: Exception) {
+                // Fallback to 0 if there's an error getting student count
+                0
+            }
 
             SectionOverviewResponse(
                 id = section.id.toString(),
                 section = section.name,
                 grade = section.gradeLevel,
                 adviser = AdviserSummaryResponse(
-                    section.adviserId?.toString() ?: "",
-                    section.adviserName ?: "Unassigned",
-                    "" // lastName not available in SectionResponse
+                    section.adviser?.id?.toString() ?: "",
+                    section.adviser?.let { "${it.firstName} ${it.lastName}" } ?: "Unassigned",
+                    section.adviser?.lastName ?: ""
                 ),
                 students = studentsInSection,
                 status = "Active"
@@ -140,9 +405,28 @@ class DashboardServiceImplementation(
         }
     }
 
-    override fun getSubjectsByGrade(): List<SubjectsByGradeResponse> {
-        val subjects = subjectService.search(null, null, 0, 1000) // Get all subjects
-        val schedules = scheduleService.getAllSchedules()
+    override fun getSubjectsByGrade(auth: Authentication): List<SubjectsByGradeResponse> {
+        val userRole = getUserRole(auth)
+        val userId = getUserId(auth)
+
+        val schedules = when (userRole) {
+            "ADMIN" -> scheduleService.getAllSchedules()
+            "TEACHER" -> {
+                if (userId != null) {
+                    scheduleService.getSchedulesByTeacher(userId)
+                } else {
+                    emptyList()
+                }
+            }
+            "ADVISER" -> {
+                if (userId != null) {
+                    scheduleService.getSchedulesByAdviser(userId)
+                } else {
+                    emptyList()
+                }
+            }
+            else -> emptyList()
+        }
 
         val gradeGroups = mutableMapOf<String, MutableSet<String>>()
 
@@ -156,18 +440,50 @@ class DashboardServiceImplementation(
         }
     }
 
-    override fun getStudentsPerSection(): List<StudentsPerSectionResponse> {
-        val sections = sectionService.search(null, null, null, 0, 5) // Get first 5 sections for chart
+    override fun getStudentsPerSection(auth: Authentication): List<StudentsPerSectionResponse> {
+        val userRole = getUserRole(auth)
+        val userId = getUserId(auth)
 
+        // Retrieve sections based on role
+        val sections: List<SectionSummary> = when (userRole) {
+            "ADMIN" -> sectionService.search(null, null, null, 0, 5).content.map { SectionSummary(id = it.id, name = it.name, gradeLevel = it.gradeLevel, adviser = AdviserSummary.fromIdAndName(it.adviserId, it.adviserName)) }
+            "TEACHER" -> {
+                if (userId != null) {
+                    val teacherSchedules = scheduleService.getSchedulesByTeacher(userId)
+                    teacherSchedules.map { it.section }.distinctBy { it.id }.take(5)
+                } else {
+                    emptyList<SectionSummary>()
+                }
+            }
+            "ADVISER" -> {
+                if (userId != null) {
+                    sectionService.getSectionsByAdviser(userId).take(5).map { SectionSummary(id = it.id, name = it.name, gradeLevel = it.gradeLevel, adviser = AdviserSummary.fromIdAndName(it.adviserId, it.adviserName)) }
+                } else {
+                    emptyList<SectionSummary>()
+                }
+            }
+            else -> emptyList<SectionSummary>()
+        }
+
+        // Define colors for sections
         val colors = listOf("#8884d8", "#82ca9d", "#ffc658", "#ff7300", "#00ff00")
 
-        return sections.content.mapIndexed { index, section ->
-            val studentCount = 0 // TODO: Implement when student service has section-based queries
+        // Return mapped section list with student counts and colors
+        return sections.mapIndexed { index, section ->
+            // Fetch student count for the section
+            val studentCount = try {
+                val (students, _) = studentService.getStudentsBySection(section.id, 0, 1000) // Handle pagination for students
+                students.size // Return the count
+            } catch (e: Exception) {
+                // Fallback to 0 in case of errors (e.g., DB or network issues)
+                0
+            }
 
+            // Create StudentsPerSectionResponse for each section
             StudentsPerSectionResponse(
-                name = section.name,
-                value = studentCount,
-                fill = colors.getOrElse(index) { "#8884d8" }
+                name = section.name, // Section name
+                value = studentCount, // Student count
+                fill = colors.getOrElse(index) { "#8884d8" } // Color fallback
             )
         }
     }

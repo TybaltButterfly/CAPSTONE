@@ -1,6 +1,8 @@
-
-// DataTable removed (unused in this component)
 import { SectionCards } from "@/components/dashboard/section-cards";
+import { OverviewCards } from "@/components/dashboard/OverviewCards";
+import { StudentDashboardOverview } from "@/components/dashboard/pages/StudentDashboardOverview";
+import { TeacherDashboardOverview } from "@/components/dashboard/pages/TeacherDashboardOverview";
+import { AdviserDashboardOverview } from "@/components/dashboard/pages/AdviserDashboardOverview";
 import {
   Card,
   CardContent,
@@ -46,6 +48,7 @@ import {
   StudentsPerSectionData,
   TeacherLoadStatusData,
   AdviserSummary,
+  Role,
 } from "@/types/api";
 import { useAuth } from "@/contexts/auth.context";
 
@@ -113,7 +116,7 @@ export function DashboardHomeComponent() {
     null
   );
   const [isLoading, setIsLoading] = useState(true);
-  const [, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   // Charts are configured inline where used; duplicated local constants removed.
 
@@ -172,12 +175,27 @@ export function DashboardHomeComponent() {
     return String(person);
   };
 
+  // Role-based rendering
+  if (role === Role.STUDENT) {
+    return <StudentDashboardOverview />;
+  }
+
+  if (role === Role.TEACHER) {
+    return <TeacherDashboardOverview />;
+  }
+
+  if (role === Role.ADVISER) {
+    return <AdviserDashboardOverview />;
+  }
+
+  // For ADMIN role, show the full dashboard
   // Always show dashboard with data (API or dummy)
   if (!dashboardData) return null;
+
   return (
     <div className="@container/main flex flex-1 flex-col gap-2">
       <div className="flex flex-col gap-4 py-4 md:gap-6 md:py-6">
-        <SectionCards isLoading={isLoading} />
+        <SectionCards isLoading={isLoading} stats={dashboardData.stats} />
 
         {/* Overview Tables Section */}
         <div className="px-4 lg:px-6 space-y-6">

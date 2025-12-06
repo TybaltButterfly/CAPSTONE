@@ -9,7 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { AlertTriangle, Calculator, Save, Send, Users, BarChart3, Package, Calendar, Briefcase } from "lucide-react";
+import { AlertTriangle, Calculator, Save, Send, Users, BarChart3, Package, Calendar, Briefcase, Grid3X3, List, Table as TableIcon } from "lucide-react";
 import { enrollmentService, EnrolledStudentResponse } from "@/services/enrollment.service";
 import { gradesService } from "@/services/grades.service";
 import { feedbackService } from "@/services/feedback.service";
@@ -18,6 +18,7 @@ import { ScheduleResponse, Quarter, QuarterPackageResponse, RecordApprovalRespon
 import { GradeResponse, FeedbackResponse } from "@/types/grades";
 import { useAuth } from "@/contexts/auth.context";
 import { useSettings } from "@/contexts/settings.context";
+import { useTeacherSettings } from "@/hooks/useTeacherSettings";
 import { toast } from "sonner";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 
@@ -42,6 +43,7 @@ interface StudentGradeData {
 export default function QuarterlyEncodingComponent({ selectedSchedule, onNavigate }: QuarterlyEncodingComponentProps) {
   const { user } = useAuth();
   const { activeQuarter } = useSettings();
+  const { settings: teacherSettings } = useTeacherSettings();
   const [students, setStudents] = useState<StudentGradeData[]>([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -50,7 +52,14 @@ export default function QuarterlyEncodingComponent({ selectedSchedule, onNavigat
   const [submissionStatus, setSubmissionStatus] = useState<"Draft" | "Returned" | "ForAdviser">("Draft");
   const [quarterPackage, setQuarterPackage] = useState<QuarterPackageResponse | null>(null);
   const [approvalHistory, setApprovalHistory] = useState<RecordApprovalResponse[]>([]);
+  const [viewMode, setViewMode] = useState<'table' | 'card' | 'compact'>('table');
 
+  // Initialize view mode from teacher settings
+  useEffect(() => {
+    if (teacherSettings?.appearance?.defaultGradingView) {
+      setViewMode(teacherSettings.appearance.defaultGradingView);
+    }
+  }, [teacherSettings]);
 
   // Grade weights (configurable)
   const GRADE_WEIGHTS = {
@@ -113,7 +122,6 @@ export default function QuarterlyEncodingComponent({ selectedSchedule, onNavigat
     if (!selectedSchedule?.section.id || !selectedSchedule?.subject.id || !activeQuarter?.activeQuarter) return;
 
     try {
-      // Load existing grades for all students
       const gradePromises = enrolledStudents.map(student =>
         gradesService.getGradesForStudent(student.studentId, selectedSchedule.section.id, activeQuarter.activeQuarter)
       );
@@ -161,7 +169,7 @@ export default function QuarterlyEncodingComponent({ selectedSchedule, onNavigat
       });
 
       setStudents(updatedStudents);
-    } catch (error) {
+      } catch (error) {
       console.error("Failed to load existing data:", error);
       // Don't show error toast here as it's not critical for initial load
     }
@@ -437,6 +445,40 @@ export default function QuarterlyEncodingComponent({ selectedSchedule, onNavigat
             <StatusBadge status={submissionStatus} />
           </div>
         </div>
+
+        {/* View Mode Toggle */}
+        <div className="flex items-center gap-2 mt-4">
+          <span className="text-sm font-medium">View Mode:</span>
+          <div className="flex gap-1">
+            <Button
+              variant={viewMode === 'table' ? 'default' : 'outline'}
+              size="sm"
+              onClick={() => setViewMode('table')}
+              className="flex items-center gap-1"
+            >
+              <TableIcon className="h-4 w-4" />
+              Table
+            </Button>
+            <Button
+              variant={viewMode === 'card' ? 'default' : 'outline'}
+              size="sm"
+              onClick={() => setViewMode('card')}
+              className="flex items-center gap-1"
+            >
+              <Grid3X3 className="h-4 w-4" />
+              Card
+            </Button>
+            <Button
+              variant={viewMode === 'compact' ? 'default' : 'outline'}
+              size="sm"
+              onClick={() => setViewMode('compact')}
+              className="flex items-center gap-1"
+            >
+              <List className="h-4 w-4" />
+              Compact
+            </Button>
+          </div>
+        </div>
       </div>
 
       {/* Quick Access Panel */}
@@ -552,7 +594,7 @@ export default function QuarterlyEncodingComponent({ selectedSchedule, onNavigat
         </div>
       </div>
 
-      {/* Grade Encoding Table */}
+      {/* Grade Encoding */}
       <div className="px-4 lg:px-6">
         <Card>
           <CardHeader>
@@ -569,7 +611,7 @@ export default function QuarterlyEncodingComponent({ selectedSchedule, onNavigat
               <div className="text-center py-8 text-muted-foreground">
                 No students enrolled in this section
               </div>
-            ) : (
+            ) : viewMode === 'table' ? (
               <div className="space-y-6">
                 <Table>
                   <TableHeader>
@@ -635,6 +677,116 @@ export default function QuarterlyEncodingComponent({ selectedSchedule, onNavigat
                     ))}
                   </TableBody>
                 </Table>
+              </div>
+            ) : viewMode === 'card' ? (
+              <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                {students.map((student) => (
+                  <Card key={student.studentId} className="p-4">
+                    <div className="space-y-4">
+                      <div>
+                        <h3 className="font-medium">{student.studentName}</h3>
+                        <p className="text-sm text-muted-foreground">ID: {student.studentId}</p>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <Label className="text-xs">Written (30%)</Label>
+                          <Input
+                            type="number"
+                            min="0"
+                            max="100"
+                            step="0.01"
+                            value={student.written ?? ""}
+                            onChange={(e) => handleGradeChange(student.studentId, 'written', e.target.value)}
+                            placeholder="0-100"
+                            className="h-8 text-center"
+                          />
+                        </div>
+                        <div>
+                          <Label className="text-xs">Performance (50%)</Label>
+                          <Input
+                            type="number"
+                            min="0"
+                            max="100"
+                            step="0.01"
+                            value={student.performance ?? ""}
+                            onChange={(e) => handleGradeChange(student.studentId, 'performance', e.target.value)}
+                            placeholder="0-100"
+                            className="h-8 text-center"
+                          />
+                        </div>
+                        <div>
+                          <Label className="text-xs">Exam (20%)</Label>
+                          <Input
+                            type="number"
+                            min="0"
+                            max="100"
+                            step="0.01"
+                            value={student.exam ?? ""}
+                            onChange={(e) => handleGradeChange(student.studentId, 'exam', e.target.value)}
+                            placeholder="0-100"
+                            className="h-8 text-center"
+                          />
+                        </div>
+                        <div>
+                          <Label className="text-xs">Final Grade</Label>
+                          <div className="h-8 flex items-center justify-center">
+                            <Badge variant={student.final !== null ? "default" : "secondary"} className="text-xs">
+                              {student.final !== null ? `${student.final}%` : "Pending"}
+                            </Badge>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </Card>
+                ))}
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {students.map((student) => (
+                  <div key={student.studentId} className="flex items-center gap-4 p-3 border rounded-lg">
+                    <div className="flex-1 min-w-0">
+                      <p className="font-medium truncate">{student.studentName}</p>
+                      <p className="text-sm text-muted-foreground">ID: {student.studentId}</p>
+                    </div>
+                    <div className="flex gap-2">
+                      <Input
+                        type="number"
+                        min="0"
+                        max="100"
+                        step="0.01"
+                        value={student.written ?? ""}
+                        onChange={(e) => handleGradeChange(student.studentId, 'written', e.target.value)}
+                        placeholder="W"
+                        className="w-16 h-8 text-center text-xs"
+                      />
+                      <Input
+                        type="number"
+                        min="0"
+                        max="100"
+                        step="0.01"
+                        value={student.performance ?? ""}
+                        onChange={(e) => handleGradeChange(student.studentId, 'performance', e.target.value)}
+                        placeholder="P"
+                        className="w-16 h-8 text-center text-xs"
+                      />
+                      <Input
+                        type="number"
+                        min="0"
+                        max="100"
+                        step="0.01"
+                        value={student.exam ?? ""}
+                        onChange={(e) => handleGradeChange(student.studentId, 'exam', e.target.value)}
+                        placeholder="E"
+                        className="w-16 h-8 text-center text-xs"
+                      />
+                      <div className="w-16 h-8 flex items-center justify-center">
+                        <Badge variant={student.final !== null ? "default" : "secondary"} className="text-xs">
+                          {student.final !== null ? `${student.final}%` : "—"}
+                        </Badge>
+                      </div>
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
           </CardContent>
@@ -708,3 +860,4 @@ export default function QuarterlyEncodingComponent({ selectedSchedule, onNavigat
     </div>
   );
 }
+
